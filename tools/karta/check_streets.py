@@ -52,7 +52,17 @@ def check(src,prior=None):
     wing=s.sites['belvedere']
     furniture=s.sites['streetFurniture']
     assert wing['first']+wing['count']==furniture['first']
-    assert furniture['first']+furniture['count']==len(s.boxes)
+    end=furniture['first']+furniture['count']
+    if 'pagStructure' in s.sites and 'bedding' in s.sites:
+        # On the finished map the new Pag supports occupy the exact span
+        # between the street furniture and the first limestone core.
+        core=s.sites['bedding']['core']
+        supports=s.sites['pagStructure']['supports']
+        added=[i for i in supports if i>=wing['first']]
+        assert end<core<=len(s.boxes)==s.sites['boxCount']
+        assert added==list(range(end,core))
+    else:
+        assert end==len(s.boxes)
     entry=s.boxes[wing['first']:furniture['first']].astype(float)
     assert len(entry)==8
     # Every horizontal ray from the approach must terminate inside stone.
