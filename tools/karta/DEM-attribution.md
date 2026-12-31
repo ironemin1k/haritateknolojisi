@@ -4,4 +4,4 @@ Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space G
 
 The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
 
-These eight elevation tiles are source inputs for the terrain generator. See [the attribution for the derived game terrain](../../../licenses/Copernicus-DEM.txt).
+The eight [elevation tiles](dem) are source inputs for the terrain generator. See [the attribution for the derived game terrain](../../licenses/Copernicus-DEM.txt).

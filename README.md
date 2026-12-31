@@ -106,4 +106,4 @@ Ana projeye dönüşte yalnızca değiştirdiğiniz kaynakları aynı göreli yo
 
 ## Kaynaklar
 
-Yükseklik verileri Copernicus DEM GLO-30. [Veri kaynağı ve atıf](licenses/Copernicus-DEM.txt) ile [diğer kaynakların bildirimleri](licenses) depoda bulunur.
+Yükseklik verileri [Copernicus DEM GLO-30](tools/karta/DEM-attribution.md). [Türetilmiş arazi atfı](licenses/Copernicus-DEM.txt) ve [diğer kaynakların bildirimleri](licenses) depoda bulunur. `tools/karta/dem` klasöründe yalnızca yükseklik karolarını tutun.
