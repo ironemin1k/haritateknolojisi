@@ -1,0 +1,11 @@
+Rock Face 03, Poly Haven
+Photography by Dario Barresi, processing by Rico Cilliers.
+https://polyhaven.com/a/rock_face_03
+CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+https://polyhaven.com/license
+
+The 2K diffuse, OpenGL normal and ambient occlusion maps are stored in
+generators/world. The game blends these scans in world space with the
+local rock colour, fracture and moisture layers.
+
+Source directory https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/

@@ -1,0 +1,129 @@
+Scans in the mountains, Poly Haven
+CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+https://polyhaven.com/license
+
+The originals are not distributed. tools/alpi/fetch.py downloads them again.
+tools/alpi/plants.py, pack_ground.py and sites.py turn them into the packs in
+bin/data/wild: reduced meshes, leaf cards, far images and compressed layers.
+
+Trees, shrubs, flowers and rocks
+Boulder 01, https://polyhaven.com/a/boulder_01
+    Rico Cilliers
+Celandine 01, https://polyhaven.com/a/celandine_01
+    Rob Tuytel, Rico Cilliers
+Dandelion 01, https://polyhaven.com/a/dandelion_01
+    Rob Tuytel, Rico Cilliers
+Dead Tree Trunk 02, https://polyhaven.com/a/dead_tree_trunk_02
+    Jenelle van Heerden, Rico Cilliers
+Fern 02, https://polyhaven.com/a/fern_02
+    Rob Tuytel, Rico Cilliers
+Fir Sapling, https://polyhaven.com/a/fir_sapling
+    Rob Tuytel, Rico Cilliers
+Fir Tree 01, https://polyhaven.com/a/fir_tree_01
+    Rob Tuytel, Rico Cilliers
+Flower Heliophila, https://polyhaven.com/a/flower_heliophila
+    Jenelle van Heerden
+Flower Ursinia, https://polyhaven.com/a/flower_ursinia
+    Jenelle van Heerden, Rico Cilliers
+Grass Medium 01, https://polyhaven.com/a/grass_medium_01
+    Rob Tuytel, Rico Cilliers
+Grass Medium 02, https://polyhaven.com/a/grass_medium_02
+    Rico Cilliers
+Island Tree 01, https://polyhaven.com/a/island_tree_01
+    Rob Tuytel, Rico Cilliers
+Island Tree 02, https://polyhaven.com/a/island_tree_02
+    Rob Tuytel, Rico Cilliers
+Jacaranda Tree, https://polyhaven.com/a/jacaranda_tree
+    Rob Tuytel, Rico Cilliers
+Mountainside, https://polyhaven.com/a/mountainside
+    Dario Barresi, Rico Cilliers
+Namaqualand Boulder 02, https://polyhaven.com/a/namaqualand_boulder_02
+    Greg Zaal, Rico Cilliers
+Namaqualand Boulder 03, https://polyhaven.com/a/namaqualand_boulder_03
+    Jenelle van Heerden, Dario Barresi
+Namaqualand Cliff 01, https://polyhaven.com/a/namaqualand_cliff_01
+    Jenelle van Heerden, Rico Cilliers
+Namaqualand Cliff 02, https://polyhaven.com/a/namaqualand_cliff_02
+    Dario Barresi, Rico Cilliers
+Nettle Plant, https://polyhaven.com/a/nettle_plant
+    Rob Tuytel, Rico Cilliers
+Othonna Cerarioides, https://polyhaven.com/a/othonna_cerarioides
+    James Ray Cock, Jenelle van Heerden
+Periwinkle Plant, https://polyhaven.com/a/periwinkle_plant
+    Amal Kumar
+Pine Sapling Small, https://polyhaven.com/a/pine_sapling_small
+    Rob Tuytel, Rico Cilliers
+Pine Tree 01, https://polyhaven.com/a/pine_tree_01
+    Rob Tuytel, Rico Cilliers
+Rock Face 01, https://polyhaven.com/a/rock_face_01
+    Dario Barresi
+Rock Face 02, https://polyhaven.com/a/rock_face_02
+    Dario Barresi, Rico Cilliers
+Rock Moss Set 01, https://polyhaven.com/a/rock_moss_set_01
+    Kless Gyzen
+Rock Moss Set 02, https://polyhaven.com/a/rock_moss_set_02
+    Kless Gyzen
+Searsia Burchellii, https://polyhaven.com/a/searsia_burchellii
+    James Ray Cock, Jenelle van Heerden
+Searsia Lucida, https://polyhaven.com/a/searsia_lucida
+    James Ray Cock, Jenelle van Heerden
+Shrub 03, https://polyhaven.com/a/shrub_03
+    Rico Cilliers
+Tree Small 02, https://polyhaven.com/a/tree_small_02
+    Rico Cilliers
+Tree Stump 01, https://polyhaven.com/a/tree_stump_01
+    Rob Tuytel
+Weed Plant 02, https://polyhaven.com/a/weed_plant_02
+    Rob Tuytel, Rico Cilliers
+Wild Rooibos Bush, https://polyhaven.com/a/wild_rooibos_bush
+    James Ray Cock, Jenelle van Heerden
+
+Ground and rock
+Aerial Grass Rock, https://polyhaven.com/a/aerial_grass_rock
+    Rob Tuytel
+Aerial Rocks 02, https://polyhaven.com/a/aerial_rocks_02
+    Rob Tuytel
+Cliff Side, https://polyhaven.com/a/cliff_side
+    James Ray Cock, Jenelle van Heerden, Dario Barresi
+Forest Ground 01, https://polyhaven.com/a/forrest_ground_01
+    Rob Tuytel
+Ganges River Pebbles, https://polyhaven.com/a/ganges_river_pebbles
+    Amal Kumar
+Gray Rocks, https://polyhaven.com/a/gray_rocks
+    Dimitrios Savva
+Leafy Grass, https://polyhaven.com/a/leafy_grass
+    Charlotte Baglioni
+Leaves Forest Ground, https://polyhaven.com/a/leaves_forest_ground
+    Dario Barresi, Dimitrios Savva
+Marble Cliff 03, https://polyhaven.com/a/marble_cliff_03
+    Amal Kumar
+Mud Forest, https://polyhaven.com/a/mud_forest
+    eye-candy.xyz
+Rock Boulder Dry, https://polyhaven.com/a/rock_boulder_dry
+    Dimitrios Savva, Rico Cilliers
+Rock Face 03, https://polyhaven.com/a/rock_face_03
+    Dario Barresi, Rico Cilliers
+Rocks Ground 05, https://polyhaven.com/a/rocks_ground_05
+    Rob Tuytel
+Rocky Trail, https://polyhaven.com/a/rocky_trail
+    Amal Kumar
+Snow 02, https://polyhaven.com/a/snow_02
+    Rob Tuytel
+Withered Grass, https://polyhaven.com/a/withered_grass
+    Charlotte Baglioni
+
+Buildings
+Bark Brown 02, https://polyhaven.com/a/bark_brown_02
+    Rob Tuytel
+Castle Wall Slates, https://polyhaven.com/a/castle_wall_slates
+    Rob Tuytel
+Clay Roof Tiles 02, https://polyhaven.com/a/clay_roof_tiles_02
+    Amal Kumar
+Rock Wall 10, https://polyhaven.com/a/rock_wall_10
+    Amal Kumar
+Rusty Metal 02, https://polyhaven.com/a/rusty_metal_02
+    Rob Tuytel
+Weathered Brown Planks, https://polyhaven.com/a/weathered_brown_planks
+    Dimitrios Savva, Rico Cilliers
+White Sandstone Blocks 02, https://polyhaven.com/a/white_sandstone_blocks_02
+    Rob Tuytel

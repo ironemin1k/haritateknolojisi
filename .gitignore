@@ -1,0 +1,38 @@
+# Yerel çalışma, önbellek ve derleme çıktıları
+/.venv*/
+/work/
+/cache/
+/build*/
+/deps/
+/audio-cache/
+/inputs/
+/kullanıcı tarafından silinecek/
+__pycache__/
+*.py[cod]
+*.nbc
+*.nbi
+node_modules/
+.env*
+.vs/
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
+*.zip
+*.part
+*.log
+*.exe
+*.dll
+*.pdb
+
+# Yalnız harita, yazı tipi ve gökyüzü kaynağı sürümlenir.
+/bin/*
+!/bin/data/
+/bin/data/*
+!/bin/data/festival-map.jpg
+!/bin/data/fonts/
+/bin/data/fonts/*
+!/bin/data/fonts/Barlow-Medium.ttf
+!/bin/data/wild/
+/bin/data/wild/*
+!/bin/data/wild/sky.wgsl

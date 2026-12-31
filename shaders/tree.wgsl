@@ -1,0 +1,634 @@
+@group(1) @binding(0) var<storage,read> plants: array<Plant>;
+@group(1) @binding(1) var<storage,read> kinds: array<Kind>;
+@group(1) @binding(2) var<storage,read> shown: array<vec2u>;
+@group(1) @binding(3) var<storage,read> poses: array<Pose>;
+@group(1) @binding(4) var leafMap: texture_2d_array<f32>;
+@group(1) @binding(5) var leafNormal: texture_2d_array<f32>;
+@group(1) @binding(6) var barkMap: texture_2d_array<f32>;
+@group(1) @binding(7) var barkNormal: texture_2d_array<f32>;
+@group(1) @binding(8) var crownMap: texture_2d_array<f32>;
+@group(1) @binding(9) var crownNormal: texture_2d_array<f32>;
+@group(1) @binding(10) var rockMap: texture_2d_array<f32>;
+@group(1) @binding(11) var rockNormal: texture_2d_array<f32>;
+
+struct Known { r: Rooted, warp: mat4x4f, size: f32, kind: Kind, block: bool, wound: vec4f };
+fn known(id:u32) -> Known {
+  var a=plants[id];
+  var warp=mat4x4f(1.,0.,0.,0., 0.,1.,0.,0., 0.,0.,1.,0., 0.,0.,0.,1.);
+  var block=false;
+  var wound=vec4f(0.);
+  if(((a.w>>14u)&255u)==255u){
+    let q=poses[u32(a.p.x)];
+    warp=q.m; a=Plant(q.plant.xyz,q.w.x);
+    if(q.plant.w>0.){
+      wound=vec4f(q.plant.w,bitcast<f32>(q.w.y),bitcast<f32>(q.w.z&0xffffff00u),bitcast<f32>(q.w.w));
+    }else if(q.plant.w<0.){
+      wound=vec4f(q.plant.w,bitcast<f32>(q.w.y),bitcast<f32>(q.w.z),bitcast<f32>(q.w.w));
+    }else{block=q.w.y>0u;}
+  }
+  let r=rooted(a);
+  let k=kinds[r.kind];
+  let size=select(r.scale,f32((a.w>>14u)&255u)*(2./255.),k.info.z == -2.);
+  return Known(r,warp,size*k.tint.w,k,block,wound);
+}
+// On the uplands the bora and the north wind train the leader over
+// decades. These are growth traits, independent of today's weather,
+// camera, mesh tier and instance order. The slope points downhill.
+struct Habit {
+  axis: vec2f,
+  leader: vec3f,  // horizontal drift and lost height per metre of crown
+  scour: f32,     // windward loss
+  curl: f32,
+};
+fn upland(k:Known) -> bool {return k.kind.info.y<.5 && k.r.p.y>540.;}
+fn habit(k:Known,word:u32) -> Habit {
+  let down=(vec2f(f32((word>>9u)&7u),f32((word>>12u)&7u))-3.)/3.;
+  let crest=smoothstep(540.,1140.,k.r.p.y);
+  let prevailing=vec2f(-.61,.7924);
+  let windward=clamp(.5-.5*dot(prevailing,down),0.,1.);
+  let open=crest*(.48+.32*length(down)+.20*windward);
+  let seed=k.r.shade;
+  let a=f32(seed&31u)/31.;
+  let b=f32(seed>>5u)/31.;
+  let c=fract(k.r.yaw*.835+a*5.3);
+  let strength=open*(.18+.82*smoothstep(.03,.94,c));
+  // In a cut the crown reaches for the free sky even if the winter
+  // wind would otherwise push it into the rock.
+  let drift=prevailing+vec2f(.7924,.61)*(.72*b-.36);
+  let axis=normalize(drift+down*(.53+.24*a+max(0.,-dot(down,drift))*.58)+vec2f(.0003,0.));
+  let lean=axis*(strength*(.23+.32*a));
+  return Habit(axis,vec3f(lean.x,-strength*(.055+.225*b),lean.y),
+               strength*(.20+.53*b),open*(a-.5)*.32);
+}
+fn leaderNormal(n:vec3f,bend:vec3f) -> vec3f {
+  return normalize(vec3f(n.x,n.y-dot(n,bend)/(1.+bend.y),n.z));
+}
+fn breeze(p:vec3f,phase:f32) -> vec3f {
+  let t=solar.wind.z; let air=airAt(p.xz); let squall=frontAt(p.xz,38.);
+  let gust=mix(.5+.5*sin(t*.37+p.x*.011+p.z*.017)*sin(t*.23-p.x*.007),gustAt(p.xz),clamp(air.x-1.,0.,1.));
+  let a=sin(t*1.35+phase*6.283+p.x*.05)+.4*sin(t*2.9+phase*11.);
+  return vec3f(solar.wind.x,0.,solar.wind.y)*((gust*.7+.3+a*.32)*air.x*(.7+.3*air.x)+squall*(1.5+.5*a));
+}
+fn tone(k:Known) -> vec3f {
+  let s=k.r.shade;
+  let a=f32(s&31u)/31.-.5; let b=f32(s>>5u)/31.-.5;
+  return k.kind.tint.xyz*(1.+.42*a)*vec3f(1.+.22*b,1.+.05*b,1.-.16*b);
+}
+fn hash12(p:vec2f) -> f32 {return fract(52.9829189*fract(dot(p,vec2f(.06711056,.00583715))));}
+/** Levels of detail trade places sample by sample: together they always fill the pixel once. */
+fn trade(pos:vec2f,fade:u32) -> u32 {
+  let f=f32(fade&255u)/255.;
+  if((fade&256u)==0u&&f>.999){return 15u;}
+  if(frame.grain.w<2.){
+    // One sample: the pictures take turns, and the upscaler puts them together.
+    if((hash12(floor(pos)+frame.grain.z)<f)==((fade&256u)!=0u)){discard;}
+    return 1u;
+  }
+  let m=(1u<<u32(clamp(floor(f*4.+hash12(floor(pos))),0.,4.)))-1u;
+  let mask=select(m,~m&15u,(fade&256u)!=0u);
+  if(mask==0u){discard;}
+  return mask;
+}
+/** Twigs right before the lens step aside, in the depth pass as in the picture. */
+fn atLens(wp:vec3f,pos:vec2f) -> bool {
+  let p=wp-frame.eye.xyz;
+  let range2=dot(p,p);
+  if(range2>196.){return false;}
+  let ray=frame.car.xyz-frame.eye.xyz;
+  let extent=dot(ray,ray);
+  let t=clamp(dot(p,ray)/max(.01,extent),0.,1.);
+  let offset=p-t*ray;
+  var cover=smoothstep(.72,5.29,range2);
+  if(extent>4. && extent<196. && frame.opts.z<.5 && frame.dir.w<.5){
+    cover=min(cover,smoothstep(.34,1.8,dot(offset,offset)));
+  }
+  return hash12(floor(pos)+3.)>cover;
+}
+fn coverage(alpha:f32,pos:vec2f) -> u32 {
+  if(frame.grain.w<2.){return select(0u,1u,alpha>hash12(floor(pos)+vec2f(17.,5.)+frame.grain.z));}
+  let n=u32(clamp(floor(alpha*4.+hash12(pos*1.7+17.)),0.,4.));
+  let m=(1u<<n)-1u;
+  let r=u32(hash12(pos.yx+5.)*4.)&3u;
+  return ((m<<r)|(m>>(4u-r)))&15u;
+}
+
+/** Thin twigs smaller than a pixel: an even share of the samples, and the pattern stays on the tree. */
+fn haze(alpha:f32,cell:vec2f,seed:u32) -> u32 {
+  let c=vec2u(vec2i(floor(cell))+65536);
+  var h=(c.x*2654435761u)^(c.y*2246822519u)^(seed*3266489917u);
+  h=(h^(h>>15u))*2246822519u; h=(h^(h>>13u))*3266489917u; h^=h>>16u;
+  if(frame.grain.w<2.){return select(0u,1u,alpha>f32(h&1023u)/1024.);}
+  let m=(1u<<min(4u,u32(alpha*4.+f32(h&1023u)/1024.)))-1u;
+  let r=(h>>12u)&3u;
+  return ((m<<r)|(m>>(4u-r)))&15u;
+}
+struct V {
+  @builtin(position) pos: vec4f,
+  @location(0) wp: vec3f,
+  @location(1) n: vec3f,
+  @location(2) uv: vec2f,
+  @location(3) @interpolate(flat) info: vec3u,   // layer, leaf, fade
+  @location(4) @interpolate(flat) tint: vec4f,   // colour, class
+  @location(5) ao: f32,
+  @location(6) @interpolate(flat) root: vec4f,   // foot, 255 steps of soaking plus the share of open sun
+  @location(8) rest: vec3f,
+  @location(9) @interpolate(flat) wound: vec4f,
+  @location(7) @interpolate(flat) year: vec4f,   // autumn colour, share of it; above one only the twig is left
+};
+/** Every crown turns and sheds in its own week, the high ones first. */
+fn ownWeek(r:Rooted) -> f32 {
+  return fract(f32(r.shade)*.6180340+r.yaw*1.7)-.5-.22*smoothstep(250.,1250.,r.p.y);
+}
+fn turning(k:Known,card:f32) -> f32 {
+  let t=max(frame.season.y,(frame.season.z-.2)*2.7);
+  if(t<=0.||k.kind.leaf.w<=0.){return 0.;}
+  let late=ownWeek(k.r)*1.05;
+  return smoothstep(late+.55*card-.10,late+.55*card+.34,t)*smoothstep(0.,.3,t);
+}
+/** Neighbours of one kind differ: some gold, some copper, some russet. */
+fn ownColour(k:Known) -> vec3f {
+  let h=fract(f32(k.r.shade)*.7548777+k.r.yaw*2.3);
+  return k.kind.leaf.xyz*mix(vec3f(1.04,.84,.92),vec3f(.84,1.24,1.10),h)*(.95+.25*fract(h*7.3))*mix(vec3f(1.),vec3f(.62,.55,.66),frame.season.z);
+}
+fn shedding(k:Known) -> f32 {
+  let b=frame.season.z*mix(k.kind.leaf.w,1.02,frame.season.z*frame.season.z);
+  if(b<=0.){return 0.;}
+  return clamp(b-ownWeek(k.r)*.9*b*(1.-frame.season.z),0.,1.);
+}
+@vertex fn vs(@builtin(instance_index) i:u32,@location(0) p:vec3f,@location(1) t:vec2f,@location(2) n:vec4f,@location(3) d:vec4f) -> V {
+  let s=shown[i];
+  let k=known(s.x);
+  var o:V;
+  let h=k.kind.info.w*k.size;
+  var local=turn(p,k.r.yaw)*k.size;
+  // Sink the root collar on the downhill side even where the soil
+  // hides all lateral roots. The contact radius at 80 cm is unchanged.
+  if(k.kind.info.y<.5 && n.w<.5 && local.y<.65 && k.wound.x<1.){
+    let radius=length(local.xz);
+    let amount=(1.-smoothstep(.01,.61,local.y))*(1.-smoothstep(.57,.94,radius));
+    let buttress=1.+amount*(.16+.08*sin(31.*local.x+13.*local.z+k.r.yaw));
+    local=vec3f(local.x*buttress,local.y-amount*min(.49,.107+radius*1.23),local.z*buttress);
+  }
+  o.rest=local; o.wound=k.wound;
+  var normal=turn(n.xyz,k.r.yaw);
+  var light=s.y;
+  let trained=upland(k);
+  if(trained){
+    light&=0xffff81ffu;
+    let form=habit(k,s.y);
+    // Leave the contact trunk intact. Above it, the trunk bows, the
+    // exposed side is pruned and the lee side holds longer boughs.
+    let collar=min(h*.31,2.45);
+    let y=max(0.,local.y-collar);
+    let span=max(.1,h-collar);
+    let u=clamp(y/span,0.,1.);
+    let f=smoothstep(0.,.43,u);
+    let radial=dot(local.xz,form.axis);
+    let change=select(-form.scour,.23*form.scour,radial>0.)*f;
+    let side=vec2f(-form.axis.y,form.axis.x)*form.curl;
+    let drift=side*(1.-u)+form.leader.xz*(.63+.37*u);
+    let shift=drift*y+form.axis*(change*radial);
+    local+=vec3f(shift.x,y*form.leader.y,shift.y);
+    if(y>0.){
+      // Inverse transpose of the shortening and the bowed leader.
+      let nn=normal.xz-form.axis*(dot(normal.xz,form.axis)*change/(1.+change));
+      let df=6.*clamp(u/.43,0.,1.)*max(0.,1.-u/.43)/(.43*span);
+      let slope=drift+u*(.37*form.leader.xz-side)+form.axis*(df*radial*select(-form.scour,.23*form.scour,radial>0.));
+      normal=leaderNormal(vec3f(nn.x,normal.y,nn.y),vec3f(slope.x,form.leader.y,slope.y));
+    }
+  }
+  if(k.wound.x<0. && local.y>0.){
+    // Contact coordinates are in fractions of the collision radius.
+    // Flex the struck side, with the collar fixed. A wheel over the
+    // centre loads the whole crown. Use the Jacobian of this SAME
+    // displacement for the normals in sunlight, shadow and reflections.
+    let radius=clamp(k.kind.centre.w*k.size*.56,.1,1.9);
+    let axis=k.wound.zw;
+    let tip=clamp(dot(local.xz,axis)/radius+.62-.56*dot(axis,axis),0.,1.);
+    let side=smoothstep(.04,.52,length(axis));
+    let contact=mix(1.,.042+.958*tip*tip*(3.-2.*tip),side);
+    let grad=side*.958*6.*tip*(1.-tip)*axis/radius;
+    let f=clamp(local.y/max(.12,h*.92),0.,1.);
+    let rise=f*(2.-f);
+    let lift=local.y*rise;
+    let slope=rise+2.*f*(1.-f);
+    let pressure=-k.wound.x;
+    let crush=.43+.27*pressure;
+    let sweep=sqrt(max(.0,1.-(1.-pressure*crush)*(1.-pressure*crush)))*.73;
+    let push=vec3f(cos(k.wound.y)*sweep,-pressure*crush,sin(k.wound.y)*sweep);
+    let jac=vec3f(grad.x*lift,contact*slope,grad.y*lift);
+    normal=normalize(normal-jac*dot(push,normal)/max(.24,1.+dot(push,jac)));
+    local+=push*(lift*contact);
+  }
+  var w=k.r.p+local;
+  if(k.kind.info.y<1.5){
+    let leaf=n.w>.5;
+    let b=breeze(k.r.p,select(.5,d.z,leaf&&!trained));
+    w+=b*d.y*(h*.012+.02);
+    if(leaf){let f=sin(solar.wind.z*(5.+3.*d.z)+d.z*40.+w.x*2.)*min(2.2,airAt(k.r.p.xz).x+1.4*frontAt(k.r.p.xz,38.)); w+=vec3f(f,.6*f,-f)*.018*d.y;}
+  }
+  w=(k.warp*vec4f(w,1.)).xyz;
+  o.wp=w;
+  o.pos=frame.vp*vec4f(w,1.);
+  o.n=(k.warp*vec4f(normal,0.)).xyz;
+  o.uv=t;
+  o.info=vec3u(u32(d.w*255.+.5),u32(n.w>.5),s.y&511u);
+  o.tint=vec4f(tone(k),k.kind.info.y);
+  o.ao=d.x;
+  o.root=vec4f(k.r.p,0.);
+  if(n.w>.5){o.root.w=f32(light>>9u)/32768.;}
+  o.year=vec4f(ownColour(k),min(0.,k.kind.leaf.w));
+  if(k.block){o.year.w=3.;}
+  if(n.w>.5&&k.kind.leaf.w>0.){
+    // Every spray of leaves carries one random number. Most bare ones go, a few stay as twigs.
+    let own=fract(d.z*7.31+k.r.yaw);
+    let shed=shedding(k);
+    if(own<shed*.42){o.pos=vec4f(2.,2.,2.,1.);}
+    o.year.w=select(turning(k,own),2.+own,own<shed);
+  }
+  return o;
+}
+/** The wood a spray leaves behind: a stem along the card with side shoots that lean to its tip. */
+fn twigs(uv:vec2f,seed:f32) -> f32 {
+  let q=fract(uv*4.)*2.-1.;
+  let w=max(fwidth(uv.x),fwidth(uv.y))*8.;
+  let x=q.x*.5+.5;
+  let y=q.y-.07*sin(x*7.+seed*41.)*x;
+  var d=abs(y)-mix(.024,.007,x);
+  let side=select(0.,1.,y>0.);
+  let root=x-abs(y)*.46;
+  let i=floor(root*6.+side*.5);
+  let h=fract(sin(vec2f(i+side*9.7,i*3.1+side)+seed*57.)*vec2f(4375.8,2257.1));
+  if(i>=0.&&abs(y)<(.30+.62*h.x)*(1.15-.6*x)&&x<.97){
+    let off=abs(fract(root*6.+side*.5)-.32-.36*h.y)/6.*1.8;
+    d=min(d,off-mix(.014,.005,abs(y)));
+    // One finer fork on every shoot.
+    let fork=abs(abs(y)-.18-.24*h.y-(root*6.+side*.5-i-.32-.36*h.y)*.42)*.9;
+    d=min(d,max(fork-.006,abs(fract(root*6.+side*.5)-.32-.36*h.y)/6.*1.8-.11));
+  }
+  return clamp(.62-d/max(w,.004),0.,1.)*min(1.,.030/max(w,.0001)+.22);
+}
+/** Leaf colour through the year. */
+fn leafYear(c:vec3f,tint:vec3f,year:vec4f) -> vec3f {
+  let l=dot(c,vec3f(.3,.59,.11));
+  if(year.w>1.5){return vec3f(.128,.106,.088)*(.6+2.4*l);}
+  let fresh=c*tint*mix(vec3f(1.),vec3f(1.20,1.22,.62),frame.season.x*step(.001,year.x));
+  return mix(fresh,l*year.xyz*(.80+.2*tint/max(tint.y,.01)),clamp(year.w,0.,1.));
+}
+fn sharpen(a:f32) -> f32 {return clamp((a-.45)/max(fwidth(a),.08)+.5,0.,1.);}
+struct Lit { @location(0) c: vec4f, @builtin(sample_mask) mask: u32 };
+
+/** Sun through and over a crown of leaves. */
+fn foliage(colour:vec3f,n:vec3f,wp:vec3f,ao:f32,soft:f32,sky:f32) -> vec3f {
+  let grey=dot(colour,vec3f(.3,.59,.11));
+  let albedo=mix(vec3f(grey)*vec3f(1.02,1.,.9),colour,.72)*.68;
+  let V=normalize(frame.eye.xyz-wp); let L=solar.sun.xyz;
+  let wet=floor(sky)/255.;
+  let sun=leafSun(wp+L*soft,n,fract(sky));
+  let ndl=dot(n,L);
+  let front=clamp(ndl*.72+.28,0.,1.);
+  let through=pow(clamp(dot(V,-L)*.5+.5,0.,1.),4.)*.85+.15;
+  let glow=albedo*vec3f(1.22,1.2,.62)*through*clamp(.62-ndl*.38,0.,1.)*.75;
+  let shade=mix(.34,1.,ao);
+  let H=normalize(L+V);
+  let shine=pow(clamp(dot(n,H),0.,1.),18.+40.*wet)*(.045+.12*wet);
+  var c=solar.suncol.xyz*sun*(albedo*front*.9+glow+shine)*shade;
+  // The dark-adapted eye keeps the dark pines apart from the sky behind them.
+  c+=albedo*skyLight(n,ao)*(1.13+.33*ao)*(1.+1.17*solar.phase.x);
+  c+=albedo*localLight(wp,n);
+  return c;
+}
+/** Snow lies on the upper side of a bough: white from above, dark from below. */
+fn laden(wp:vec3f,top:f32,k:f32) -> f32 {
+  let w=whiteAt(wp.y);
+  if(w<=0.){return 0.;}
+  return smoothstep(1.02-.56*w,1.28-.56*w,top+.9*k)*min(1.,w*3.)*.92;
+}
+// Ring of torn fibres shared with the two end faces. Each sector
+// follows the same edge in the shadow and colour passes.
+fn ripTip(i:f32,scar:vec4f) -> f32 {
+  let a=i*.19634954;
+  let crest=fract(sin((i+1.)*14.71+scar.w*2.13)*317.7);
+  return scar.z+min(.24,scar.y)*(.32*cos(a-scar.w)+.26*crest+.17*crest*crest-.19);
+}
+fn severed(v:V) -> bool {
+  if(v.wound.x<1. || v.rest.y>v.wound.z+.46){return false;}
+  let t=fract(atan2(v.rest.z,v.rest.x)*.15915494+1.)*32.;
+  let lo=floor(t);
+  return v.rest.y<mix(ripTip(lo,v.wound),ripTip((lo+1.)%32.,v.wound),fract(t));
+}
+// Grain coordinates are tied to the standing wood, including when the
+// stem falls. No screen-space noise, and no wrapping seam on the impact.
+struct BarkSkin { colour:vec3f, normal:vec3f };
+fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:f32) -> BarkSkin {
+  let near=1.-smoothstep(17.,48.,range);
+  if(near<=0.){return BarkSkin(base,n);}
+  let seed=fract(root.xz*.1437+root.zx*.067);
+  let a=vec2f(rest.x+.72*rest.z,rest.y);
+  let b=vec2f(rest.z-.64*rest.x,rest.y);
+  let coat=textureSampleBias(noiseMap,smp,seed+a*vec2f(.49,.23),frame.grain.x).xyz;
+  let fibre=textureSampleBias(noiseMap,smp,seed.yx+b*vec2f(2.4,.38)+coat.xy*.028,frame.grain.x).xyz;
+  let pore=textureSampleBias(noiseMap,smp,seed+a*vec2f(6.6,2.1)+fibre.xy*.014,frame.grain.x).xyz;
+  let pale=layer==2u;
+  let ash=dot(base,vec3f(.29,.61,.10));
+  let scale=textureSampleBias(noiseMap,smp,seed.yx+b*vec2f(8.6,1.25)+pore.yz*.014,frame.grain.x).xyz;
+  let grain=textureSampleBias(noiseMap,smp,seed+a*vec2f(19.,4.7)+fibre.xy*.033,frame.grain.x).xyz;
+  let crevice=1.-smoothstep(.21,.38,scale.x+.37*(fibre.z-.5)+.2*(grain.z-.5));
+  let rough=select(1.,.66,pale);
+  let ridges=(fibre.x-.5)*1.2+(coat.y-.5)*.84+(pore.z-.5)*.59;
+  let furrow=1.-smoothstep(.19,.39,fibre.y+.32*(coat.y+pore.x-1.));
+  let wash=smoothstep(.54,.72,coat.z+.32*(fibre.y-.5)+.22*(pore.x-.5));
+  var c=base;
+  if(pale){
+    // Beech has a fine, grey skin with irregular patches of lichen.
+    c=mix(base,vec3f(.123,.115,.107)*(.77+1.2*ash),.83);
+  }
+  c*=clamp(1.+ridges*rough-.55*furrow+.61*(grain.z-.5)-.77*crevice*rough+.44*(scale.y-.5),.23,1.87);
+  c=mix(c,vec3f(.19,.198,.139)*(.67+.66*pore.x),wash*.41);
+  let moss=1.-smoothstep(.05,.44,rest.y+.57*(coat.y-.5)+.28*(fibre.x-.5)+.20*(grain.y-.5));
+  c=mix(c,c*vec3f(.42,.62,.28)+vec3f(.012,.014,.006),moss*.91);
+  var nor=normalize(n+rough*vec3f(fibre.y+pore.x-1.,(pore.z-.5)*.62,fibre.z+coat.x-1.)*.48);
+  // A second, metre-scaled bark sample wraps in the wood's rest frame.
+  // Changes in girth, taper and azimuth no longer stretch the same knot
+  // down a whole trunk. Match both projections across the turning face.
+  let close=1.-smoothstep(9.,29.,range);
+  if(close>.001 && rest.y<6.){
+    let uv=rest.xz*.87+seed+vec2f(.047,-.062)*(fibre.y-.5);
+    let yy=rest.y*mix(.43,.86,seed.y)+seed.x+.024*(coat.z-.5);
+    let uvx=vec2f(uv.y,yy); let uvz=vec2f(uv.x,yy);
+    let w=n.x*n.x/max(.001,n.x*n.x+n.z*n.z);
+    let a0=textureSampleBias(barkMap,smp,uvx,i32(layer),frame.grain.x).rgb;
+    let b0=textureSampleBias(barkMap,smp,uvz,i32(layer),frame.grain.x).rgb;
+    let ax=textureSampleBias(barkNormal,smp,uvx,i32(layer),frame.grain.x).xy-.5;
+    let bz=textureSampleBias(barkNormal,smp,uvz,i32(layer),frame.grain.x).xy-.5;
+    let relief=mix(vec3f(bz.x,bz.y,0.),vec3f(0.,ax.y,ax.x),w);
+    let k=close*(1.-smoothstep(2.,6.,rest.y))*rough;
+    let chip=mix(b0,a0,w);
+    let luma=dot(chip,vec3f(.27,.61,.12));
+    let weathered=mix(chip,luma*vec3f(1.07,1.,.87),.38)*(.58+.57*coat.x);
+    c=mix(c,weathered,k*.58*(1.-moss*.68));
+    nor=normalize(nor+1.45*k*(relief-n*dot(relief,n)));
+  }
+  if(scar.x>0. && rest.y<2.2){
+    let face=vec2f(cos(scar.w),sin(scar.w));
+    let radial=rest.xz/max(.01,length(rest.xz));
+    let f=dot(radial,face);
+    let load=sqrt(scar.x);
+    let reach=min(.38,scar.y);
+    let dy=(rest.y-scar.z+(.5-coat.z)*.105)/(.015+reach*(.11+1.35*load));
+    let side=dot(radial,vec2f(-face.y,face.x));
+    let gouge=length(vec2f(side/(.14+load*1.18),dy))+max(0.,.58-f)*2.;
+    let rim=gouge+.37*(pore.z-.5)+(.46+.72*abs(dy))*(fibre.x-.5)+.4*(scale.z-.5)+.29*(grain.z-.5);
+    let nick=1.-smoothstep(.95,1.05,rim);
+    let heart=1.-smoothstep(.62,.89,rim);
+    let split=smoothstep(.5,.93,scar.x)*(1.-smoothstep(.05,.17,abs(dy+.35*(fibre.x-.5))));
+    let peel=mix(vec3f(.086,.035,.014),vec3f(.43,.23,.081),heart);
+    let wood=peel*clamp(.75+(fibre.y-.5)*1.26+.81*(pore.z-.5)+1.52*(scale.y-.5)+.82*(grain.y-.5),.13,1.51);
+    c=mix(c,wood,nick*(.45+.55*smoothstep(.003,.08,scar.x)));
+    c=mix(c,vec3f(.029,.012,.005),split*.88);
+    nor=normalize(nor+vec3f(side,-dy,side)*(.56*nick*(1.-heart)));
+  }
+  return BarkSkin(mix(base,c,near),normalize(mix(n,nor,near)));
+}
+@fragment fn fs(v:V,@builtin(front_facing) facing:bool) -> Lit {
+  if(severed(v)){discard;}
+  let share=trade(v.pos.xy,v.info.z);
+  let layer=v.info.x;
+  if(layer<128u && atLens(v.wp,v.pos.xy)){discard;}
+  var n=normalize(v.n);
+  let dx=dpdx(v.wp); let dy=dpdy(v.wp); let ux=dpdx(v.uv)*frame.grain.y; let uy=dpdy(v.uv)*frame.grain.y;
+  let det=ux.x*uy.y-uy.x*ux.y;
+  let tx=normalize((dx*uy.y-dy*ux.y)*sign(det)+1e-7); let ty=normalize((dy*ux.x-dx*uy.x)*sign(det)+1e-7);
+  let shaken=1.-smoothstep(.002,.39,v.wound.x)*.88;
+  if(layer<64u&&v.year.w>1.5){
+    let a=twigs(v.uv,v.year.w);
+    if(a<.1){discard;}
+    let albedo=mix(leafYear(vec3f(.10),v.tint.xyz,v.year),vec3f(.8,.84,.9),laden(v.wp,.16+.30*n.y,textureSampleBias(noiseMap,smp,v.uv*5.,frame.grain.x-.6).y)*.8*shaken);
+    return Lit(finish(foliage(albedo,n,v.wp,mix(v.ao,1.,.4),.12,v.root.w),v.wp),coverage(a,v.pos.xy)&share);
+  }
+  if(layer<64u){
+    var c=textureSampleBias(leafMap,smp,v.uv,layer,frame.grain.x-.7);
+    // A flat spray seen from its edge would smear into a streak. Let the ones behind it show.
+    let flatN=normalize(cross(dx,dy)); let toEye=normalize(frame.eye.xyz-v.wp);
+    let edge=abs(dot(flatN,toEye));
+    // With distance a spray of needles or leaves averages into a flat patch: break it up at the size of a pixel.
+    let q=v.uv*9.+v.root.xz*.37+v.root.y; let far=smoothstep(.012,.04,length(fwidth(v.wp)));
+    let g=((textureSampleBias(noiseMap,smp,q,frame.grain.x-.6).y-.5)*1.3+(textureSampleBias(noiseMap,smp,q*2.3,frame.grain.x-.6).z-.5))*far;
+    let a=sharpen(c.a-.48*g)*smoothstep(.16,.46,edge);
+    let mask=coverage(a,v.pos.xy)&share;
+    if(a<.1 || mask==0u){discard;}
+    let m=unpackNormal(textureSampleBias(leafNormal,smp,v.uv,layer,frame.grain.x).xy);
+    n=normalize(n+(tx*m.x-ty*m.y)*.75);
+    // Keep single leaves apart once they are smaller than a pixel.
+    let mean=textureSampleLevel(leafMap,smp,v.uv,layer,5.).rgb;
+    var albedo=leafYear(max(mix(mean,c.rgb,1.45),c.rgb*.35)*clamp(1.-1.*g,.35,1.7),v.tint.xyz,v.year);
+    if(v.year.w<-.5){albedo=seasonal(albedo,v.wp.y);}
+    if(whiteAt(v.wp.y)>0.){
+      let level=abs(flatN.y);
+      let above=smoothstep(-.10,.22,dot(flatN*sign(flatN.y),toEye));
+      let sNoise=textureSampleGrad(noiseMap,smp,q*.31,ux*1.85,uy*1.85).y;
+      let snow=laden(v.wp,mix(.10,mix(-.24,.62,above),level)+.10*n.y,sNoise)*(1.-(1.-shaken)*smoothstep(.12,.72,sNoise+.35));
+      albedo=mix(albedo,vec3f(.8,.84,.9),snow);
+    }
+    return Lit(finish(foliage(albedo,n,v.wp,v.ao,.22,v.root.w),v.wp),mask);
+  }
+  var c:vec3f; var m:vec3f;
+  let rock=layer>=128u;
+  if(rock){
+    c=textureSampleBias(rockMap,smp,v.uv,layer-128u,frame.grain.x).rgb; m=unpackNormal(textureSampleBias(rockNormal,smp,v.uv,layer-128u,frame.grain.x).xy);
+  }else{
+    c=textureSampleBias(barkMap,smp,v.uv,layer-64u,frame.grain.x).rgb; m=unpackNormal(textureSampleBias(barkNormal,smp,v.uv,layer-64u,frame.grain.x).xy);
+  }
+  let N=n;
+  n=normalize(tx*m.x-ty*m.y+n*m.z);
+  let rain=weatherAt(v.wp.xz);
+  var wet=rain.y;
+  if(rock){
+    let uv=landUV(v.wp.xz);
+    let e=textureSampleLevel(ecoMap2,edgeSmp,uv,2.);
+    let q=textureSampleBias(noiseMap,smp,v.wp.xz/7.3,frame.grain.x).xyz;
+    let l=dot(c,vec3f(.3,.6,.1));
+    let mean=max(.04,dot(textureSampleLevel(rockMap,smp,v.uv,layer-128u,9.).rgb,vec3f(.3,.6,.1)));
+    let grain=clamp(l/mean,.25,2.2);
+    let wood=v.tint.w<1.9||layer-128u>=250u;
+    if(!wood){c=mix(vec3f(1.),c/max(l,.02),.10)*rockTone(v.wp,e.y)*.45*mix(1.,grain,.62)*mix(vec3f(1.),v.tint.xyz,.4);}
+    let moss=smoothstep(.45,.85,N.y+.6*(q.x-.5))*smoothstep(.42,.75,e.z+.4*(q.y-.5))*smoothstep(1500.,1000.,v.wp.y);
+    let under=textureSampleLevel(ecoMap,edgeSmp,uv,0.).z;
+    let pocket=textureSampleBias(noiseMap,smp,v.wp.xz*.78+v.wp.y*.36,frame.grain.x);
+    let deep=smoothstep(.14,.65,under);
+    let green=smoothstep(.30,.72,pocket.y*.42+q.z*.41+.17*grain+.18*(N.y-.5));
+    let dark=1.-smoothstep(.0,.6,v.wp.y-v.root.y);
+    c*=1.-deep*(.24+.31*dark);
+    c=mix(c,vec3f(.077,.094,.036)*(.48+1.1*l),max(moss*.61,green*deep*.77));
+    let snow=smoothstep(.45,.75,N.y+.5*(q.z-.5))*smoothstep(.35,.6,coldAt(e.x,v.wp.y)+.3*(q.x-.5));
+    c=mix(c,vec3f(.80,.84,.90),snow);
+    wet*=1.-snow;
+    if(v.year.w>2.5){c=vec3f(.56,.60,.665)*(.62+.42*min(grain,1.6)); wet=0.;}
+  }else{
+    if(v.tint.w<.5){
+      let bark=barkSkin(v.rest,v.root.xyz,v.wound,layer-64u,c,n,distance(v.wp,frame.eye.xyz));
+      n=bark.normal; c=bark.colour;
+    }
+    // Limbs carry a ridge of snow; the wind plasters one side of the trunks.
+    var snow=0.;
+    if(whiteAt(v.wp.y)>0.){
+      let q=textureSampleGrad(noiseMap,smp,v.uv*vec2f(3.,1.3)+v.root.xz*.31,ux*vec2f(3.,1.3),uy*vec2f(3.,1.3));
+      snow=laden(v.wp,-.22+.95*max(n.y,0.)+.26*dot(N,vec3f(-.86,0.,-.51)),q.y)*.9*shaken;
+    }
+    let tide=(1.-smoothstep(.04,.65,v.wp.y-v.root.y+.09*(m.x+m.y)));
+    let barkGain=mix(1.12,1.54,smoothstep(.07,1.74,v.rest.y))*(1.-.34*tide);
+    c=mix(c,dot(c,vec3f(.23,.62,.15))*vec3f(.87,.78,.59),tide*.36);
+    c=mix(c*barkGain*mix(vec3f(1.),v.tint.xyz,.24),vec3f(.8,.84,.9),snow);
+    wet*=1.-snow;
+  }
+  let L=solar.sun.xyz; let V=normalize(frame.eye.xyz-v.wp);
+  let sun=sunlit(v.wp+N*.05,N)*weatherLight(v.wp);
+  c*=mix(1.,select(.6,.46,rock),wet);
+  let ground=clamp((v.wp.y-v.root.y)*1.4+.45,.35,1.);
+  let ao=mix(select(0.,.45,rock),1.,v.ao)*select(1.,mix(ground,1.,.35),rock);
+  // Sunlit turf and gravel light the stones from below.
+  let below=select(vec3f(0.),solar.suncol.xyz*vec3f(.072,.066,.046)*(1.-n.y)*smoothstep(-.02,.5,L.y)*(.35+.65*sun),rock);
+  var o=c*(below+solar.suncol.xyz*clamp(dot(n,L),0.,1.)*clamp(dot(N,L)*5.+.6,0.,1.)*sun*.92+skyLight(n,ao)*ao+localLight(v.wp,n));
+  if(wet>.01){
+    // Rain leaves stone and bark under a running film.
+    let grazing=pow(1.-clamp(dot(n,V),0.,1.),4.);
+    o+=solar.skyamb.xyz*wet*select(.25*grazing,(.035+.40*grazing)*smoothstep(-.3,.7,n.y),rock)*ao;
+    o+=solar.suncol.xyz*sun*wet*pow(clamp(dot(n,normalize(L+V)),0.,1.),70.)*.35*ao;
+  }
+  return Lit(finish(o,v.wp),share);
+}
+
+// ---------------------------------------------------------------- far images
+struct I {
+  @builtin(position) pos: vec4f,
+  @location(0) wp: vec3f,
+  @location(1) a: vec4f,
+  @location(2) b: vec4f,
+  @location(3) c: vec4f,
+  @location(4) @interpolate(flat) f0: vec4f,
+  @location(5) @interpolate(flat) f1: vec2f,
+  @location(6) @interpolate(flat) bend: vec3f,
+  @location(7) @interpolate(flat) w: vec3f,
+  @location(8) @interpolate(flat) tint: vec4f,
+  @location(9) @interpolate(flat) info: vec3f,   // layer, fade, yaw
+  @location(10) @interpolate(flat) size: f32,
+  @location(11) @interpolate(flat) year: vec4f,  // autumn colour, share of leaves shed
+  @location(12) @interpolate(flat) turned: vec2f, // share of autumn, weather and open sun
+};
+const FR=8.;
+fn openMap(e:vec2f) -> vec3f {
+  let p=vec2f(e.x-e.y,e.x+e.y)*.5;
+  return normalize(vec3f(p.x,max(0.,1.-abs(p.x)-abs(p.y)),p.y));
+}
+fn sideOf(d:vec3f) -> vec3f {
+  if(abs(d.y)>.999){return vec3f(1.,0.,0.);}
+  return normalize(vec3f(d.z,0.,-d.x));
+}
+fn imageVertex(i:u32,vertex:u32) -> I {
+  let s=shown[i]; let k=known(s.x);
+  let R=k.kind.centre.w*k.size;
+  // Shear the distant crown around its foot to meet the tip of the
+  // mesh. Look up its atlas in the undeformed space. The same vertex
+  // path supplies the sun and the reflection pass.
+  var bend=vec3f(0.);
+  var light=s.y;
+  if(upland(k)){
+    let h=max(.1,k.kind.info.w*k.size);
+    bend=habit(k,s.y).leader*(1.-min(.31,2.45/h));
+    light&=0xffff81ffu;
+  }
+  let centre=turn(k.kind.centre.xyz,k.r.yaw)*k.size;
+  let c=(k.warp*vec4f(k.r.p+centre+bend*centre.y,1.)).xyz;
+  let ortho=frame.dir.w>.5;
+  let world=select(frame.eye.xyz-c,frame.dir.xyz*4000.,ortho);
+  let to=world-bend*(world.y/(1.+bend.y));
+  let q=vec2f(f32(vertex&1u),f32(vertex>>1u))*2.-1.;
+  var d=turn(normalize(to),-k.r.yaw);
+  let flatView=normalize(vec3f(d.x,max(d.y,0.),d.z)+vec3f(1e-5,0.,0.));
+  let r=sideOf(d); let u=cross(d,r);
+  let local=r*q.x+u*q.y;
+  let eye=turn(to,-k.r.yaw)/R;
+  let view=select(local-eye,-d,ortho);
+  let P=flatView.xz/(abs(flatView.x)+flatView.y+abs(flatView.z));
+  let g=clamp((vec2f(P.x+P.y,P.y-P.x)*.5+.5),vec2f(0.),vec2f(.99999))*(FR-1.);
+  let base=floor(g); let f=g-base;
+  var o:I;
+  var pick:array<vec2f,3>;
+  pick[0]=base; pick[1]=min(base+1.,vec2f(FR-1.));
+  if(f.x>f.y){pick[2]=base+vec2f(1.,0.);o.w=vec3f(1.-f.x,f.y,f.x-f.y);}
+  else{pick[2]=base+vec2f(0.,1.);o.w=vec3f(1.-f.y,f.x,f.y-f.x);}
+  o.f0=vec4f(pick[0],pick[1]); o.f1=pick[2];
+  var t:array<vec4f,3>;
+  for(var j=0;j<3;j++){
+    let D=openMap(pick[j]/(FR-1.)*2.-1.);
+    let a=sideOf(D); let b=cross(D,a);
+    let den=min(dot(view,D),-.05);
+    let h=local-view*(dot(local,D)/den);
+    t[j]=vec4f(dot(h,a)*.5+.5,.5-dot(h,b)*.5,dot(view,a)/den*.5,-dot(view,b)/den*.5);
+  }
+  o.a=t[0]; o.b=t[1]; o.c=t[2];
+  let plane=turn(local,k.r.yaw)*R;
+  o.wp=c+plane+bend*plane.y;
+  o.bend=bend;
+  o.pos=frame.vp*vec4f(o.wp,1.);
+  o.tint=vec4f(tone(k),k.kind.info.y);
+  o.info=vec3f(k.kind.info.z,f32(s.y&511u),k.r.yaw);
+  o.size=R;
+  o.year=vec4f(ownColour(k),shedding(k));
+  o.turned=vec2f(turning(k,.5),f32(light>>9u)/32768.);
+  return o;
+}
+@vertex fn vsImage(@builtin(instance_index) i:u32,@builtin(vertex_index) v:u32) -> I {return imageVertex(i,v);}
+fn inside(p:vec2f) -> f32 {return step(0.,min(min(p.x,p.y),min(1.-p.x,1.-p.y)));}
+struct Crown { c: vec4f, n: vec4f };
+fn crownAt(v:I) -> Crown {
+  var t=array<vec4f,3>(v.a,v.b,v.c);
+  var tile=array<vec2f,3>(v.f0.xy,v.f0.zw,v.f1);
+  let layer=i32(v.info.x+.5);
+  // A photograph that hardly counts, or that this ray misses, is not looked up at all.
+  var share=max(v.w-.07,vec3f(0.)); share/=share.x+share.y+share.z;
+  let slope=array<vec4f,3>(vec4f(dpdx(v.a.xy),dpdy(v.a.xy))*.62/FR,vec4f(dpdx(v.b.xy),dpdy(v.b.xy))*.62/FR,vec4f(dpdx(v.c.xy),dpdy(v.c.xy))*.62/FR);
+  var c=vec4f(0.); var n=vec4f(0.);
+  for(var j=0;j<3;j++){
+    let uv0=t[j].xy;
+    let dx=slope[j].xy*frame.grain.y; let dy=slope[j].zw*frame.grain.y;
+    if(share[j]<=0.||any(abs(uv0-.5)>vec2f(.62))){continue;}
+    let near=clamp(uv0,vec2f(.002),vec2f(.998));
+    let h=-(textureSampleGrad(crownNormal,edgeSmp,(tile[j]+near)/FR,layer,dx,dy).a*2.-1.);
+    let uv=uv0+t[j].zw*h;
+    let safe=clamp(uv,vec2f(.002),vec2f(.998));
+    let s=textureSampleGrad(crownMap,edgeSmp,(tile[j]+safe)/FR,layer,dx,dy);
+    if(s.a<.004){continue;}
+    let m=textureSampleGrad(crownNormal,edgeSmp,(tile[j]+safe)/FR,layer,dx,dy);
+    let w=share[j]*inside(uv);
+    c+=vec4f(s.rgb*s.a,s.a)*w; n+=m*s.a*w;
+  }
+  let a=max(c.a,1e-4);
+  return Crown(vec4f(c.rgb/a,c.a),n/a);
+}
+@fragment fn fsImage(v:I) -> Lit {
+  let share=trade(v.pos.xy,u32(v.info.y+.5));
+  let k=crownAt(v);
+  // The photograph runs out of needles and leaves before the eye does: break its flat boughs up again.
+  let q=v.a.xy*v.size;
+  let g=(textureSampleBias(noiseMap,smp,q*.21+v.info.z,frame.grain.x-.5).y-.5)*1.3+(textureSampleBias(noiseMap,smp,q*vec2f(.71,.93)+v.info.z,frame.grain.x-.5).z-.5);
+  // A bare crown is a haze of twigs: most of the photograph falls away, brown wood stays.
+  let bare=v.year.w*smoothstep(.0,.35,v.year.w);
+  let px=max(length(fwidth(q))*.7,.02);
+  let a=clamp((k.c.a-.46-.42*g-bare*(.12+.45*abs(g)))/max(fwidth(k.c.a),.16)+.5,0.,1.)*(1.-.56*bare);
+  var mask=share;
+  if(bare>.05){mask&=haze(a,q/exp2(round(log2(px))),u32(v.info.z*4096.));}else{mask&=coverage(a,v.pos.xy);}
+  if(a<.1 || mask==0u){discard;}
+  let n=leaderNormal(turn(k.n.xyz*2.-1.,v.info.z),v.bend);
+  // Boughs that lie deep in the crown stand in the shade of those in front.
+  let deep=smoothstep(.30,.80,k.n.w);
+  let ao=clamp(dot(k.c.rgb,vec3f(1.))*3.4,.3,1.)*mix(.45,1.,deep);
+  let raw=k.c.rgb*mix(1.,1.75,deep)*clamp(1.-.95*g,.35,1.7);
+  // Light falls through a crown without leaves.
+  let open=mix(ao,1.,.65*bare);
+  var albedo=leafYear(raw,v.tint.xyz,vec4f(v.year.xyz,min(1.,v.turned.x*(.62+.9*abs(g+.3)))));
+  if(bare>0.){albedo=mix(albedo,leafYear(raw,v.tint.xyz,vec4f(0.,0.,0.,2.))*1.18,bare);}
+  let fall=normalize(frame.eye.xyz-v.wp).y;
+  albedo=mix(albedo,vec3f(.8,.84,.9),laden(v.wp,.06+.62*clamp(fall,-.4,1.)+.14*n.y+.14*(deep-.5),clamp(.5+1.1*g,0.,1.))*(1.-.45*bare));
+  return Lit(finish(foliage(albedo,n,v.wp,open,v.size*.35,v.turned.y),v.wp),mask);
+}

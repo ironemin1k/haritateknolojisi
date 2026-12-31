@@ -1,0 +1,21 @@
+Val d'Oro environment credits
+
+Light Through the Storm, copyright (c) 2026 Theo Bod
+https://github.com/theo-bod/light-through-the-storm
+
+The runtime storm panorama is generated from mathematical noise by
+tools/bake-front.mjs. No pixels from the source project's CC BY-NC storm
+image are used in this panorama or packed into the environment.
+
+The clump meshes, coverage-preserving foliage atlas, and random stream
+come from src/vegetation and src/core/rng.js. The sky projection and
+terrain material adapt src/render/atmosphere.js and terrain-material.js.
+See Light-Through-the-Storm.txt and the accompanying MIT license texts.
+
+The source project credits Poly Haven CC0 scans for soil.jpg, chips.webp,
+chipsNR.jpg, relief.jpg, dust.jpg, dustNR.jpg and pinewood.webp. These include
+forrest_ground_03 and gravel (Dimitrios Savva), gravel_road (Amal Kumar),
+grass_path_3 (Rob Tuytel), leafy_grass (Charlotte Baglioni) and
+Pine Tree 01 (Rico Cilliers and Rob Tuytel).
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
