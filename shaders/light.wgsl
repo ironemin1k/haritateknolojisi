@@ -81,14 +81,18 @@ fn skyLight(n:vec3f,open:f32) -> vec3f {
   return cave*vec3f(.094,.076,.052)*(.75+.35*abs(n.y))+(1.-.97*cave)*mix(solar.gndamb.xyz*1.1,solar.skyamb.xyz*1.28,dome)*occ*overcastKey+(1.-cave)*vec3f(.018,.019,.012)*solar.suncol.xyz*smoothstep(-.05,.35,solar.sun.y);
 }
 /** Karst limestone: pale grey beds, a few ochre ones, broad weathering. Walls, blocks and gravel share it. */
-fn rockTone(wp:vec3f,dolomite:f32) -> vec3f {
+fn rockToneAt(wp:vec3f,dolomite:f32,a:f32,b:f32) -> vec3f {
   let p=wp.xz;
-  let a=textureSampleLevel(noiseMap,smp,p/1730.,0.).x-.5; let b=textureSampleLevel(noiseMap,smp,p/247.,0.).x-.5;
   let level=wp.y+.055*p.x+.035*p.y+36.*a+9.*b;
   let band=textureSampleLevel(noiseMap,smp,vec2f(level/420.,p.x*.00009+.31),0.);
   let pale=mix(vec3f(.655,.645,.625),vec3f(.70,.685,.65),dolomite);
   let warm=mix(pale,vec3f(.69,.585,.44),smoothstep(.58,.82,band.x)*(.12+.26*dolomite));
   return warm*(.88+.26*band.y)*(1.+.26*b);
+}
+fn rockTone(wp:vec3f,dolomite:f32) -> vec3f {
+  let a=textureSampleLevel(noiseMap,smp,wp.xz/1730.,0.).x-.5;
+  let b=textureSampleLevel(noiseMap,smp,wp.xz/247.,0.).x-.5;
+  return rockToneAt(wp,dolomite,a,b);
 }
 fn finish(colour:vec3f,wp:vec3f) -> vec4f {
   let d=distance(frame.eye.xyz,wp);
