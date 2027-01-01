@@ -4,7 +4,7 @@ struct Layer {
   b: vec4f,   // rule, smallest, largest, share kept far away
   grid: vec4u, // first workgroup, row width, exclusive end, radius in cells
 };
-struct Strew { caps: vec4u, lens: vec4f, layers: array<Layer,8> };
+struct Strew { caps: vec4u, lens: vec4f, layers: array<Layer,10> };
 @group(1) @binding(0) var<storage,read_write> plants: array<Plant>;
 @group(1) @binding(1) var<storage,read> kinds: array<Kind>;
 @group(1) @binding(2) var<storage,read_write> calls: array<atomic<u32>>;
@@ -66,7 +66,8 @@ fn turf(s:Site) -> f32 {
   // survive in a fissure but dense grass stops at the limestone face.
   let forest=smoothstep(.34,.70,s.eco.z+(s.n2.x-.5)*.42)*(1.-.72*smoothstep(.50,.62,s.n2.z*.6+s.n1.w*.4));
   let rock=karst(n1,s.n1,s.n2,s.slope,s.eco.x,s.p.y,clamp(s.eco2.z+(s.n1.x-.5)*.5,0.,1.),forest);
-  let stony=smoothstep(.23,.64,rock)*(1.-.24*tuft*smoothstep(1.15,.8,s.slope));
+  let pocket=pocketAt(s.p.xz,s.slope,clamp(s.eco2.z+(s.n1.x-.5)*.5,0.,1.),lyingAt(s.p.xz).y);
+  let stony=smoothstep(.23,.64,rock*(1.-.90*pocket))*(1.-.24*tuft*smoothstep(1.15,.8,s.slope));
   let bed=smoothstep(.60,.70,s.eco.y);
   let shore=smoothstep(.34,.42,s.eco2.w);
   let track=smoothstep(.50,.66,s.road+(s.n2.x-.5)*.2);
@@ -82,9 +83,8 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
 @compute @workgroup_size(8,8) fn main(@builtin(workgroup_id) block:vec3u, @builtin(local_invocation_id) cell:vec3u) {
   // All invocations of this group select the same layer. Empty grids
   // have equal start/end indices and are skipped by the search.
-  var layer=select(0u,4u,block.x>=strew.layers[3].grid.z);
-  if(block.x>=strew.layers[layer+1u].grid.z){layer+=2u;}
-  if(block.x>=strew.layers[layer].grid.z){layer+=1u;}
+  var layer=0u;
+  while(layer<9u&&block.x>=strew.layers[layer].grid.z){layer+=1u;}
   let L=strew.layers[layer];
   let n=block.x-L.grid.x;
   let tile=vec2u(n%L.grid.y,n/L.grid.y);
@@ -128,13 +128,16 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
   }
   let shelf=catchment(s.p,s.eco.z,s.n.y,s.n2)*(1.-smoothstep(.49,.66,s.road))*(1.-frame.season.w*.74);
   var chance=0.;
-  let wood=s.eco.z; var lush=clamp(s.eco2.z+(s.n1.x-.5)*.5,0.,1.);
+  // The layers know of each other: rubble thickens below an outcrop, herbs and ferns stand where bushes and trunks give shade.
+  let lay=lyingAt(xz); let patchy=textureSampleLevel(noiseMap,smp,xz/5.9,0.); let tongue=(patchy.x-.5)*.5+(patchy.y-.5)*.3;
+  let rubble=smoothstep(.10,.55,lay.x+tongue*.6)*(1.-smoothstep(.45,.62,s.road)); let under=smoothstep(.16,.62,lay.y+tongue*.7)*(1.-smoothstep(.45,.62,s.road))*smoothstep(1.15,.8,s.slope)*smoothstep(1700.,1400.,s.p.y)*(1.-.8*frame.season.w);
+  let wood=s.eco.z; var lush=clamp(s.eco2.z+(s.n1.x-.5)*.5+.34*lay.y,0.,1.);
   let q=fract(r.z*977.13+r.w*3.1);
   let crop=s.crop.code;
   if(crop>0&&rule>1&&!(rule==2&&crop==1)){return;}
   if(rule==0||rule==1){
     let soil=turf(s);
-    chance=smoothstep(.14,.62,soil)*smoothstep(1660.,1420.,s.p.y);
+    chance=max(smoothstep(.14,.62,soil),.55*under*smoothstep(.34,.60,patchy.z))*(1.-.82*rubble)*smoothstep(1660.,1420.,s.p.y);
     var special=0u; var grown=1.;
     if(crop==0){
       chance=max(chance,.46*shelf*smoothstep(.34,.64,s.n2.y));
@@ -144,7 +147,7 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
         let fresh=smoothstep(.28,.84,pasture.x);
         grown=mix(1.,.37+.93*fresh,cover)*(1.+.35*pasture.y);
         lush=mix(lush,.19+.78*fresh,cover);
-        chance=mix(chance,max(chance,(.72+.20*fresh)*smoothstep(.19,.61,soil)),cover*(1.-smoothstep(.25,.6,s.eco.z))*(1.-smoothstep(.16,.48,coldAt(s.eco2.x,s.p.y))));
+        chance=mix(chance,max(chance,(.84+.14*fresh)*smoothstep(.19,.61,soil)),cover*(1.-smoothstep(.25,.6,s.eco.z))*(1.-smoothstep(.16,.48,coldAt(s.eco2.x,s.p.y))));
       }
     }
     if((crop==1||crop==5)&&s.road>.55){return;}                        // the plough stops short of the road
@@ -166,7 +169,7 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
     let cap=select(strew.caps.y,strew.caps.x,rule==0);
     if(slot>=cap){return;}
     let at=select(strew.caps.x,0u,rule==0)+slot;
-    let high=mix(1.,.55,smoothstep(700.,1350.,s.p.y))*mix(.62,1.25,smoothstep(.25,.75,lush))*(.6+.8*s.n2.z)*(1.-.46*frame.season.w);
+    let high=(1.+.55*under)*mix(1.,.55,smoothstep(700.,1350.,s.p.y))*mix(.62,1.25,smoothstep(.25,.75,lush))*(.6+.8*s.n2.z)*(1.-.46*frame.season.w);
     // Carry displacement per clump instead of evaluating all scans
     // for each vertex. Wheel prints are added per blade in grass.wgsl.
     var root=Plant(s.p,0u);
@@ -192,18 +195,24 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
     if(crop==1){chance=.30*smoothstep(.50,.66,s.n2.y)+.02; kind+=1u;}            // poppies among the wheat
     else{kind+=u32(clamp(floor((s.n1.y*2.2-.75+pick*.42)*L.a.w),0.,L.a.w-1.));}
   }else if(rule==3){ // taller tufts and weeds
-    chance=turf(s)*(.18+.8*smoothstep(.5,.7,s.n2.x))*smoothstep(1650.,1300.,s.p.y);
+    chance=max(turf(s)*(.18+.8*smoothstep(.5,.7,s.n2.x))*smoothstep(1650.,1300.,s.p.y),.86*under*smoothstep(.30,.55,patchy.w));
     kind+=u32(floor(pick*L.a.w));
   }else if(rule==4){ // ferns under the trees
     let colony=smoothstep(.34,.58,s.n2.y*.52+s.n2.x*.48);
     chance=max(.87*shelf*colony,.6*smoothstep(.25,.6,wood)*smoothstep(.42,.62,s.n2.y)*smoothstep(1.05,.7,s.slope)*(1.-smoothstep(.4,.6,s.road))*smoothstep(1180.,900.,s.p.y)*mix(.16,1.,smoothstep(420.,640.,s.p.y))*(1.-s.eco2.x)*(1.-.85*frame.season.w));
+    chance=max(chance,.84*under*smoothstep(.16,.42,wood+.5*(lush-.45))*smoothstep(.36,.60,patchy.y*.6+s.n2.y*.4));
     size*=mix(1.,.72+.13*s.n2.y,shelf);
+    kind+=u32(floor(pick*L.a.w));
+  }else if(rule==7){ // dead wood: boughs and splinters that came down from the crowns
+    chance=(.62*smoothstep(.25,.6,wood)*smoothstep(.40,.62,patchy.z*.6+s.n2.x*.4)+.30*under)*smoothstep(1.05,.75,s.slope)*(1.-smoothstep(.40,.55,s.road))*(1.-s.eco2.x);
     kind+=u32(floor(pick*L.a.w));
   }else{            // pebbles and loose stones
     let stony=smoothstep(.35,.8,s.slope)*smoothstep(1.2,.95,s.slope)*smoothstep(.05,.5,s.eco.x);
     let verge=smoothstep(.30,.5,s.road)*smoothstep(.80,.62,s.road);
     let bed=smoothstep(.6,.72,s.eco.y)+smoothstep(.33,.42,s.eco2.w);
     chance=clamp(stony*.8+verge*.35+bed*.6+.03+shelf*.39,0.,1.)*(1.-s.eco2.x*.8);
+    chance=max(chance,.94*rubble*(1.-s.eco2.x*.8));
+    if(g.z==8u){chance=max(rubble,.16*smoothstep(.5,.8,s.slope)+.20*bed);}      // the fines lie only where something bigger broke
     if(s.road>.84){chance=0.;}
     kind+=u32(floor(pick*L.a.w));
   }

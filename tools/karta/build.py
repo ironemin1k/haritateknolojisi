@@ -51,6 +51,8 @@ def install():
     py('grounding', GAME+'/wild')
     py('pastures', GAME+'/wild', GAME+'/wild')
     py('check_pastures', GAME+'/wild')
+    py('sastav', GAME+'/wild')
+    py('check_sastav', GAME+'/wild')
     ledges=W+'/ledges'
     py('bedding', GAME+'/wild',ledges)
     for name in ('sites.bin','sites.json'):
@@ -60,6 +62,7 @@ def install():
     for name in ('sites.bin','sites.json'):
         shutil.copy(shoulder+'/'+name,GAME+'/wild/')
     py('check_pag', GAME+'/wild')
+    py('check_decks', GAME+'/wild', '--lanes')
     py('check_sites', GAME+'/wild')
 STEPS = dict(compose=lambda: py('compose', W),            # the regions of Croatia side by side, seams, straits
              land=lambda: py('land', W),                  # lakes at their real levels, erosion, two metre ground

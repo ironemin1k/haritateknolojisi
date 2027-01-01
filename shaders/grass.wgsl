@@ -29,7 +29,9 @@ fn blade(i:u32,vertex:u32,number:u32,segments:u32,spread:f32,wide:f32) -> V {
   let root=b.p.xz+mix(centre+fan*.24,fan,outer*.62);
   // A wheel has been here: the blades lie down the way it rolled. In mud none stand.
   let rolled=printAt(root,1.); let flat_=clamp(max(rolled.z,rolled.y)*1.15,0.,1.); let mire=mireAt(root).x;
-  let height=.30*tall*(.55+.75*h1(f+11.3))*(1.-.80*flat_)*smoothstep(.20,.09,mire+(h1(f+4.4)-.5)*.10);
+  // Two storeys: a dense foot of short broad leaves, and above it the thin stalks that alone made a meadow look combed.
+  let stalk=smoothstep(.60,.66,h1(seat+5.9)*.55+h1(f+6.3)*.45);
+  let height=.30*tall*mix(.46+.34*h1(f+11.3),.80+.62*h1(f+11.3),stalk)*(1.-.80*flat_)*smoothstep(.20,.09,mire+(h1(f+4.4)-.5)*.10);
   // quads up the blade, one triangle at the tip
   let side=select(f32(q&1u)*2.-1.,0.,q==segments*2u);
   let t=f32(q/2u)/f32(segments);
@@ -64,7 +66,7 @@ fn blade(i:u32,vertex:u32,number:u32,segments:u32,spread:f32,wide:f32) -> V {
   }
   let across=vec3f(-dir.y,0.,dir.x);
   let pxWide=min(wide*2.35,max(wide,far/max(200.,frame.opts.y)*.46));
-  let taper=pxWide*mix(1.,2.1,outer)*(1.-t*t*.92)*smoothstep(.0,.095,height);
+  let taper=pxWide*mix(1.75,.92,stalk)*mix(1.,2.1,outer)*(1.-t*t*.92)*smoothstep(.0,.095,height);
   let offset=arc*(extent*t*reach)+across.xz*side*taper*(.64+.32*h1(f+2.1));
   let p=vec3f(pos.x+offset.x,ground-.026+extent*rise,pos.y+offset.y);
   var v:V;
@@ -85,7 +87,7 @@ fn blade(i:u32,vertex:u32,number:u32,segments:u32,spread:f32,wide:f32) -> V {
   let g=vec3f(e.x,sqrt(max(.004,1.-dot(e,e))),e.y);
   v.n=normalize(mix(g,n,.12+.165*fine)+across*side*(.05+.09*fine));
   let tone=textureSampleLevel(noiseMap,smp,root/247.,0.);
-  let dry=smoothstep(.50,.12,lush+(tone.y-.5)*.4+(h1(f+2.)-.5)*.22);
+  let dry=smoothstep(.50,.12,lush+(tone.y-.5)*.4+(h1(f+2.)-.5)*.22+.20*(.5-stalk));
   let meadow=textureSampleLevel(groundMap,smp,root/3.,0,10.).rgb*meadowTint(tone,lush);
   let hay=textureSampleLevel(groundMap,smp,root/3.,2,10.).rgb*HAY;
   let turf=textureSampleLevel(groundMap,smp,root/3.,1,10.).rgb*vec3f(.50,.50,.32)*(.8+.36*tone.x);
@@ -101,7 +103,7 @@ fn blade(i:u32,vertex:u32,number:u32,segments:u32,spread:f32,wide:f32) -> V {
     v.c=mix(vec3f(.15,.17,.10),mix(vec3f(.17,.18,.12),vec3f(.24,.13,.52),bloom),smoothstep(.35,.7,t))*(.75+.5*h1(f+13.)); return v;
   }
   let grey=dot(c,vec3f(.3,.59,.11));
-  c=sward(mix(vec3f(grey)*vec3f(1.05,1.,.82),c,.92),ground);
+  c=sward(mix(vec3f(grey)*vec3f(1.05,1.,.82),c,.70)*mix(vec3f(.80,.96,.78),vec3f(1.10,1.02,.90),stalk),ground);
   let bladeTone=mix(vec3f(.86,1.01,.86),vec3f(1.14,.99,.94),h1(seat+7.4));
   v.c=c*mix(vec3f(1.),bladeTone,fine)*(.82+.36*h1(f+13.))*mix(.88-.22*fine,1.14+.22*fine,t);
   v.c*=1.+side*fine*.09;

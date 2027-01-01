@@ -64,13 +64,14 @@ fn cornerAt(g:vec2f,p:Patch) -> vec3f {
   return o;
 }
 
-// Sample, flat, blendTwo, loose and ground live in ranges.wgsl so inner
+// Sample, flat, blendTwo, scatter and ground live in ranges.wgsl so inner
 // survey and outer ranges share identical multi-scale scans and field shading.
 /** Crushed stone has depth. The look is followed down into the scan until it meets a stone, and from there up again towards the sun. */
 struct Dig { p:vec2f, lit:f32 };
 fn dig(layer:i32,p:vec2f,N:vec3f,V:vec3f,L:vec3f,deep:f32,px:f32) -> Dig {
-  let wide_=SPAN[layer]; let pick=(textureSampleLevel(noiseMap,smp,p/(wide_*11.),3.).x+textureSampleLevel(noiseMap,smp,p.yx/(wide_*17.3)+.29,3.).z)*13.; let i=floor(pick); let f=pick-i;
-  let a=sin(vec2f(3.,7.)*i)*wide_*4.; let b=sin(vec2f(3.,7.)*(i+1.))*wide_*4.; let s=1./wide_; let lod=max(0.,log2(px*s*2048.)); let k=smoothstep(.2,.8,f);
+  let wide_=SPAN[layer]; let pick=scanChoice(p,wide_); let i=floor(pick);
+  let a=scanOffset(i)*wide_; let b=scanOffset(i+1.)*wide_;
+  let s=1./wide_; let lod=max(0.,log2(px*s*2048.)); let k=scanWeight(pick);
   let vn=max(dot(V,N),.16); let run=-(V.xz-N.xz*dot(V,N))/vn*deep; let n=mix(20.,8.,vn);
   var t=0.; var gone=0.; var was=0.; var at=p;
   for(var j=1.;j<=20.;j+=1.){
@@ -101,18 +102,20 @@ var<private> dug:f32=1.;
 /** Set by spray.wgsl: the colour of a patch this wide is wanted, not of a pixel. */
 var<private> swatch:f32=0.;
 /** Two dominant axes for walls. */
-fn wall(layer:i32,wp:vec3f,n:vec3f,dx:vec3f,dy:vec3f,scale:f32) -> array<vec3f,2> {
+// In a vertical projection +V points down. Preserve the world Y
+// component of the scanned gradient separately from the height channel.
+fn wall(layer:i32,wp:vec3f,n:vec3f,dx:vec3f,dy:vec3f,scale:f32) -> Sample {
   let size=SPAN[layer]*scale; let s=1./size; let k=sides(n); let e=pieceAt(layer,wp,size);
   var c=vec3f(0.); var bump=vec3f(0.); var h=0.;
   if(k.x>.04){
     let r=scanAt(layer,vec2f(wp.z,-wp.y)*s,vec2f(dx.z,-dx.y)*s,vec2f(dy.z,-dy.y)*s,e);
-    c+=r[0]*k.x; h+=r[1].z*k.x; bump+=vec3f(0.,r[1].y,r[1].x)*k.x;
+    c+=r[0]*k.x; h+=r[1].z*k.x; bump+=vec3f(0.,-r[1].y,r[1].x)*k.x;
   }
   if(k.y>.04){
     let r=scanAt(layer,vec2f(wp.x,-wp.y)*s+.37,vec2f(dx.x,-dx.y)*s,vec2f(dy.x,-dy.y)*s,e);
-    c+=r[0]*k.y; h+=r[1].z*k.y; bump+=vec3f(r[1].x,r[1].y,0.)*k.y;
+    c+=r[0]*k.y; h+=r[1].z*k.y; bump+=vec3f(r[1].x,-r[1].y,0.)*k.y;
   }
-  return array<vec3f,2>(c,vec3f(bump.xz,h));
+  return Sample(c,h,bump);
 }
 /** Two pieces of one scan, the higher stone of the two on top where they meet. */
 fn scanAt(layer:i32,uv:vec2f,gx:vec2f,gy:vec2f,e:Piece) -> array<vec3f,2> {
@@ -131,7 +134,7 @@ fn drape(layer:i32,wp:vec3f,N:vec3f,dx:vec3f,dy:vec3f,dist:f32,mask:f32,scale:f3
   if(steep<.99){o=ground(layer,wp.xz/scale,dx.xz/scale,dy.xz/scale,dist,mask);}
   if(steep>.01){
     let w=wall(layer,wp,normalize(vec3f(N.x,0.,N.z)+vec3f(1e-4,0.,0.)),dx,dy,scale);
-    let q=Sample(w[0],w[1].z,vec3f(w[1].xy,1.)); if(steep>=.99){return q;}
+    let q=Sample(w.c,w.h,vec3f(w.n.xz,1.)); if(steep>=.99){return q;}
     o=blendTwo(o,q,steep);
   }
   return o;
@@ -328,17 +331,24 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
   let body_=mix(facet,skin,frame.relief.x*(1.-smoothstep(88.,137.,dist)));
   let upright=smoothstep(1.5,2.6,length(body_.xz)/max(abs(body_.y),.05))*frame.relief.x*(1.-smoothstep(310.,430.,dist));
   let slope=max(sqrt(max(0.,1.-N.y*N.y))/max(.05,N.y),upright*1.9);
-  let soil=eco.x; let flow=eco.y; let wood=eco.z; let dolomite=eco2.y; let lush=clamp(eco2.z+(n2.x-.5)*.5,0.,1.);
+  // Rubble and undergrowth lie in tongues, never in the four metre squares they are kept in.
+  let lay=textureSampleGrad(layMap,edgeSmp,pastureUV(p),dx/LAND,dy/LAND).xy;
+  let near2=textureSampleGrad(noiseMap,smp,p/5.9,dx/5.9,dy/5.9);
+  let ragged=(near2.x-.5)*.62+(near2.y-.5)*.34+(n3.z-.5)*.3;
+  let duff=smoothstep(.24,.66,lay.y+ragged*.8)*smoothstep(1.02,.66,slope)*smoothstep(1700.,1350.,wp.y);
+  let rubble=smoothstep(.16,.62,lay.x+ragged*.66);
+  let soil=eco.x; let flow=eco.y; let wood=eco.z; let dolomite=eco2.y; let lush=clamp(eco2.z+(n2.x-.5)*.5+.26*lay.y,0.,1.);
   let high=smoothstep(880.,1420.,wp.y+260.*(n1.y-.5));
 
   // ---- soft ground
-  let forest=smoothstep(.34,.70,wood+(n3.x-.5)*.42)*(1.-.72*smoothstep(.50,.62,n3.z*.6+n2.w*.4));   // stone and turf break the litter
+  let forest=max(smoothstep(.34,.70,wood+(n3.x-.5)*.42)*(1.-.72*smoothstep(.50,.62,n3.z*.6+n2.w*.4)),.86*duff);   // stone and turf break the litter
   let dry=smoothstep(.46,.12,lush+(n3.y-.5)*.3+(n2.y-.5)*.3);
-  let stony=karst(n1,n2,n3,slope,soil,wp.y,lush,forest);
+  let pocket=pocketAt(p,slope,lush,lay.y)*(1.-rubble*.8)*smoothstep(1750.,1450.,wp.y)*(1.-smoothstep(120.,700.,dist)*.5);
+  let stony=karst(n1,n2,n3,slope,soil,wp.y,lush,forest)*(1.-.90*pocket);
   // Under a sheer face, a litter of leaves or a sheet of rubble nobody sees the turf: leave it out.
   // Below a thousand metres, where it rains, rock needs a steeper wall to show.
   let mild=smoothstep(950.,350.,wp.y)*(.04+.24*smoothstep(.35,.75,lush));
-  let sheer=slope+(n3.x-.5)*.42+(n2.x-.5)*.3-soil*.35-mild>1.18;
+  let sheer=slope+(n3.x-.5)*.42+(n2.x-.5)*.3-soil*.35-mild-.42*pocket>1.18;
   let turfed=!sheer&&max(stony,forest)<.94;
   var base=Sample(STONE*.5,.35,vec3f(0.,0.,1.));
   if(turfed){
@@ -365,10 +375,10 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
   // Blades stand on it nearby: their own shade falls on the turf.
   base.c*=mix(.58,1.,max(smoothstep(18.,120.,dist),smoothstep(.45,.85,slope)));
   let grey=dot(base.c,vec3f(.3,.59,.11));
-  base.c=sward(mix(vec3f(grey)*vec3f(1.05,1.,.82),base.c,.86),wp.y);
+  base.c=sward(mix(vec3f(grey)*vec3f(1.05,1.,.82),base.c,.60),wp.y);
   // Terra rossa: the red earth lies in the hollows and shows between the tufts.
   let red=clamp(smoothstep(.54,.78,n2.x*.45+n3.z*.55+.22*smoothstep(.25,.8,soil)-.14*lush),0.,1.)*(1.-high*.8)*smoothstep(.75,.35,slope);
-  if(red>.01){var r=flat(SOIL,p,dx,dy,1.6,.5); r.c*=EARTH*(.8+.4*n2.z)*(1.-.62*smoothstep(.09,.20,r.c.g)); r.c=mix(r.c,dot(r.c,vec3f(.45,.4,.15))*vec3f(1.42,.94,.66),.55); base=blendTwo(base,r,red*.66*(1.-.75*smoothstep(.2,.5,wood)));}
+  if(red>.01){var r=redSoil(p,dx,dy,n3); r.c*=EARTH*(.8+.4*n2.z)*(1.-.62*smoothstep(.09,.20,r.c.g)); r.c=mix(r.c,dot(r.c,vec3f(.45,.4,.15))*vec3f(1.42,.94,.66),.55); base=blendTwo(base,r,red*.66*(1.-.75*smoothstep(.2,.5,wood)));}
   }
   if(forest>.01&&!sheer&&stony<.94){
     let conifer=smoothstep(520.,700.,wp.y+190.*(n1.x-.5));
@@ -415,14 +425,29 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
       if(fan>.01){let chips=blendTwo(drape(TRACK,wp,N,dx3,dy3,dist,n3.x,1.6),drape(TALUS,wp,N,dx3,dy3,dist,n3.x,.62),.55+.6*(n3.y-.5)); q=blendTwo(q,chips,fan);}
       if(tilt>=.99){s=q;}else{s=blendTwo(s,q,tilt);}
     }
+    // The wide scans run out of detail at arm's length. A finer one lends them its grain: chips, pits and their small shadows.
+    let close=smoothstep(38.,9.,dist);
+    if(close>.01){
+      let grain=drape(CLIFF,wp,N,dx3,dy3,dist,n3.x,.47); let chips=drape(SCREE,wp,N,dx3,dy3,dist,n3.y,.42);
+      let speck=smoothstep(.44,.66,near2.z*.6+near2.w*.4); let k=close*mix(.85,.45,speck);
+      s.c*=mix(vec3f(1.),clamp(grain.c/vec3f(.446,.440,.412),vec3f(.3),vec3f(1.7)),k); s.n+=vec3f(grain.n.xy*k*.9,0.);
+      s=blendTwo(s,Sample(chips.c*1.05,chips.h,chips.n),close*speck*.78);
+    }
     s.c*=STONE*(.80+.40*n2.z)*mix(vec3f(1.),vec3f(.97,.98,1.02),dolomite)*1.06;
     if(far>.01){
       // Farther off, tufts, shrubs and stones read as one mottled skin.
-      let m=flat(CRAG,p,dx,dy,1.,.4); s=Sample(mix(s.c,m.c*STONE*(.84+.32*n2.y),far*mix(.80,.45,tilt)),s.h,mix(s.n,m.n,far*.6));
+      let m=outcrop(p,dx,dy,n2); s=Sample(mix(s.c,m.c*STONE*(.84+.32*n2.y),far*mix(.80,.45,tilt)),s.h,mix(s.n,m.n,far*.6));
       let mesh=textureSampleGrad(noiseMap,smp,p/83.+.3,dx/83.,dy/83.);
       s.c=mix(s.c,mix(vec3f(.115,.110,.050),vec3f(.052,.066,.030),mesh.z),smoothstep(.45,.62,mesh.x*.6+mesh.y*.4+.10*lush)*smoothstep(1650.,1150.,wp.y)*far*.72);
     }
     base=blendTwo(base,s,stony*mix(1.,.90+.25*(n3.x-.5),tilt));
+  }
+  // Below an outcrop its own broken stone covers the turf, coarse at the foot and finer farther down, with earth in between.
+  if(rubble>.01&&!sheer){
+    var q=ground(TALUS,p,dx,dy,dist,n3.x); let fine=ground(SCREE,p,dx,dy,dist,n3.y); q=blendTwo(q,fine,smoothstep(.62,.30,lay.x+(near2.w-.5)*.4));
+    q.c*=STONE*(.84+.34*n2.z)*mix(1.,mix(.46,1.08,smoothstep(.16,.56,q.h)),smoothstep(70.,20.,dist));
+    q.c=mix(q.c,vec3f(.17,.135,.088)*(.7+.6*near2.y),.58*smoothstep(.50,.28,q.h+(near2.z-.5)*.4));
+    base=blendTwo(base,q,rubble*.92);
   }
   let bed=smoothstep(.62,.8,flow+(n3.y-.5)*.12)*smoothstep(.75,.45,slope);
   if(bed>.01&&!sheer){var q=ground(PEBBLE,p,dx,dy,dist,n3.x); q.c*=STONE*.92; base=blendTwo(base,q,bed);}
@@ -549,7 +574,7 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
   // scree and litter. Blend the upper edge into the same face below it.
   let bank=smoothstep(.18,.58,wood)*smoothstep(.43,.82,slope)*(1.-smoothstep(54.,105.,dist));
   let tooth=(n3.y-.5)*.39+(n3.z-.5)*.22+(.48-h)*.26;
-  let rock=clamp(smoothstep(.72-.27*bank,1.12+.08*bank,slope+(n3.x-.5)*.42+(n2.x-.5)*.3-soil*.35+(.5-h)*.12-mild+tooth*bank),0.,1.)*(1.-tame);
+  let rock=clamp(smoothstep(.72-.27*bank,1.12+.08*bank,slope+(n3.x-.5)*.42+(n2.x-.5)*.3-soil*.35+(.5-h)*.12-mild-.42*pocket+tooth*bank),0.,1.)*(1.-tame);
   var layerUp=0.;
   if(rock>.004){
     // The triangle itself has a say in which way the wall is papered: where a cell stands steeper than the map knows, the scan would smear.
@@ -559,13 +584,15 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     let cheek=normalize(vec3f(body_.x,0.,body_.z)+vec3f(1e-5,0.,0.)); face=normalize(mix(face,cheek,upright*smoothstep(.80,.50,abs(dot(cheek,face))))+vec3f(1e-5,0.,0.));
     let big=wall(DOLOMITE,wp,face,dx3,dy3,1.7);
     let mid=wall(LEDGE,wp,face,dx3,dy3,1.25);
-    var rc=mix(big[0],mid[0],.15+.5*smoothstep(.35,.65,n2.y));
-    var rb=big[1]*vec3f(.8,.8,1.)+mid[1]*vec3f(.75,.75,0.);
+    var rc=mix(big.c,mid.c,.15+.5*smoothstep(.35,.65,n2.y));
+    var rb=vec3f(big.n.xz*.8+mid.n.xz*.75,big.h);
+    var vertical=big.n.y*.8+mid.n.y*.75;
     if(dist<70.){
       let fine=wall(BOULDER,wp,face,dx3,dy3,1.45);                       // the cracked slab scan holds up at arm's length
       let k=.88*smoothstep(70.,20.,dist);
-      rc=mix(rc,rc*fine[0]/vec3f(.491,.479,.440),k);
-      rb+=vec3f(fine[1].xy*k*1.3,0.);
+      rc=mix(rc,rc*fine.c/vec3f(.491,.479,.440),k);
+      rb+=vec3f(fine.n.xz*k*1.3,0.);
+      vertical+=fine.n.y*k*1.3;
     }
     // Slabs that lean back show their upper side, where a wall would only smear.
     let lean=smoothstep(.64,.82,min(min(N.y,real.y),abs(body_.y)));
@@ -589,14 +616,20 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     let bed_=beds(wp,n2.y+.05*n3.y,dx3,dy3);
     layerUp=clamp(-bed_.x*1.3,-.5,.5)*steep;
     let sheet=textureSampleLevel(noiseMap,smp,vec2f((wp.x*.8-wp.z*.6)/171.,wp.y/97.+(wp.x+wp.z)/610.),0.); let laid=.02+.75*smoothstep(.52,.72,sheet.x*.60+n3.w*.22+n2.x*.18);            // on some faces the beds are cut clean, on others weathered shut
-    rc*=1.-.34*bed_.y*steep*laid;
+    // Darken recessed ledges only while the scan can resolve them.
+    // Suppress subpixel grooves and their normals together at distance.
+    let resolved=1.-smoothstep(.34,2.6,max(length(dx3),length(dy3)));
+    let recessed=1.-smoothstep(.16,.54,rb.z);
+    let cavity=clamp(.40*bed_.y*laid+.22*recessed,0.,.48)*steep*resolved;
+    rc*=mix(vec3f(1.),vec3f(.30,.35,.41),cavity);
+    vertical*=resolved*(1.-lean);
     // Ochre seeps and the black ink strokes that water leaves on a wall, here and there.
     let streak=textureSampleGrad(noiseMap,smp,vec2f((p.x-p.y)*.0125,wp.y*.0034),max(vec2f(abs(dx.x-dx.y)*.0125,0.),vec2f(.012,0.)),vec2f(0.,.012));
     let wall_=smoothstep(1.2,2.2,slope)*smoothstep(.40,.62,n2.w*.6+n3.w*.4);
     // Cooler weathered limestone in the joints, warm faces on the exposed shelves.
     let highDay=smoothstep(160.,500.,wp.y)*smoothstep(.12,.48,solar.sun.y);
     rc*=mix(vec3f(1.),mix(vec3f(.72,.77,.829),vec3f(1.02,.99,.948),smoothstep(.28,.70,rb.z*.55+n2.y*.45)),highDay*.62);
-    rc*=rockTone(wp,dolomite)*mix(vec3f(1.),vec3f(.42,.43,.45),smoothstep(.52,.68,streak.x)*wall_*.75)*mix(vec3f(1.),vec3f(1.04,.80,.55),smoothstep(.55,.72,streak.z)*wall_*.65);
+    rc*=rockToneAt(wp,dolomite,n1.x-.5,n2.x-.5)*mix(vec3f(1.),vec3f(.42,.43,.45),smoothstep(.52,.68,streak.x)*wall_*.75)*mix(vec3f(1.),vec3f(1.04,.80,.55),smoothstep(.55,.72,streak.z)*wall_*.65);
     // Macro Dinaric geological stratification, talus aprons & subalpine klekovina at mid/far range.
     let macroShare=smoothstep(240.,1350.,dist);
     if(macroShare>.01){
@@ -617,7 +650,7 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     let rim=clamp((rock-.5+(rb.z-h)*.8)*mix(7.,2.6,soilEdge)+.5,0.,1.)*smoothstep(.0,.12,rock);
     let r=mix(rim,rock,max(smoothstep(25.,120.,dist),.45*soilEdge));
     c=mix(c,rc,r); h=mix(h,rb.z,r);
-    bump=mix(bump,vec3f(rb.x,(big[1].z-.5)*.2+layerUp,rb.y),r);
+    bump=mix(bump,vec3f(rb.x,vertical+layerUp,rb.y),r);
   }
   // The depth of litter depends on the canopy and how much of the slope
   // faces upward. Carry one loose, broken layer over both the limestone
@@ -647,7 +680,7 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
   // Turf holds on ledges between the walls.
   let crag=smoothstep(.1,.5,rock)*smoothstep(.98,.6,rock)*smoothstep(1500.,1200.,wp.y)*smoothstep(25.,130.,dist);
   if(crag>.02){
-    let g=flat(CRAG,p,dx,dy,1.,.4);
+    let g=outcrop(p,dx,dy,n2);
     c=mix(c,g.c*STONE*1.2*(.8+.4*n2.x),crag*.6);
     bump=mix(bump,vec3f(g.n.x,0.,g.n.y),crag*.5);
   }
@@ -671,7 +704,7 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     let crown=dirt&&abs(lane.u)<.78;
     let k=select(smoothstep(.60,.70,edge),smoothstep(.48,.79,edge),crown);
     // makadam: pale crushed limestone rolled into the earth of the place, which stays on the crown and the verge
-    var earth=flat(SOIL,q,dx,dy,1.6,.5); earth.c*=1.-.62*smoothstep(.09,.20,earth.c.g);
+    var earth=redSoil(q,dx,dy,n3); earth.c*=1.-.62*smoothstep(.09,.20,earth.c.g);
     let clay=mix(vec3f(1.02,.92,.74)*dot(earth.c*EARTH,vec3f(.4,.4,.2)),earth.c*EARTH,smoothstep(.46,.68,n2.x*.5+n3.z*.5)*.85);
     let m1=textureSampleGrad(noiseMap,smp,p/6.7,dx/6.7,dy/6.7);
     let rolled=smoothstep(.60,.74,edge+(m1.y-.5)*.24)*mix(1.,.55,smoothstep(.46,.66,m1.x*.5+n3.y*.5)*(1.-packed));
@@ -851,7 +884,7 @@ fn shadeLand(wp:vec3f,N:vec3f,g:Ground,open:f32) -> vec4f {
   // Light returned by the sunlit slope opposite.
   let bounce=solar.suncol.xyz*vec3f(.034,.031,.024)*(1.-open)*1.6*smoothstep(-.1,.4,L.y);
   var c=albedo*(solar.suncol.xyz*wrap*sun*.9+skyLight(g.n,occ)+bounce+localLight(wp,g.n));
-  let H=normalize(L+V);
+  let H=normalize(L+V+vec3f(0.,.000001,0.));
   let F=pow(1.-clamp(dot(g.n,V),0.,1.),5.);
   let gloss=water*(1.-g.snow)*(1.-.86*g.dull);
   if(gloss>.01){
