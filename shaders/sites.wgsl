@@ -91,7 +91,9 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
   let dx=dpdx(v.rel)*frame.grain.y; let dy=dpdy(v.rel)*frame.grain.y; let ux=dpdx(v.uv)*frame.grain.y; let uy=dpdy(v.uv)*frame.grain.y;
   lane=noRoad(); 
   // Under a thin cover, too, a vault has no sky above it.
-  let under=clamp(-N.y*4.,0.,1.); cave=smoothstep(mix(.6,.05,under),mix(5.5,.8,under),landAt(v.wp.xz)-v.wp.y);
+  let under=clamp(-N.y*4.,0.,1.);
+  let clearance=v.wp.y-landAt(v.wp.xz);
+  cave=smoothstep(mix(.6,.05,under),mix(5.5,.8,under),-clearance);
   if(v.layer==27u||v.layer==28u||v.layer==29u){
     // Eight packed steps per metre, independently for each portal.
     // A steep change of terrain above the lining cannot cut a hard
@@ -168,7 +170,7 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
       // dries to pale calcite. Follow the same rock scans as the adjacent
       // cut, with the fracture shade and foot height baked in the mesh.
       let oc=clamp(v.uv.x,.22,1.);
-      let rise=v.wp.y-landAt(v.wp.xz);
+      let rise=clearance;
       let foot=1.-smoothstep(-.04,.53,rise+.28*(grime.y-.5));
       let exposure=smoothstep(.09,.58,v.uv.y)*(1.-foot);
       let nUV=v.wp.xz*vec2f(.83,1.04)+v.wp.y*vec2f(-.46,.67);
@@ -249,7 +251,7 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
     let along=normalize(vec3f(N.z,0.,-N.x)+1e-6); let p=vec2f(dot(v.wp,along),v.wp.y); let px=vec2f(dot(dx,along),dx.y); let py=vec2f(dot(dy,along),dy.y);
     let big=textureSampleGrad(noiseMap,smp,p/9.7,px/9.7,py/9.7); let mid=textureSampleGrad(noiseMap,smp,p/2.3+.3,px/2.3,py/2.3); let small=textureSampleGrad(noiseMap,smp,p/.43,px/.43,py/.43);
     let run=textureSampleGrad(noiseMap,smp,vec2f(p.x/1.3,p.y/14.),vec2f(px.x/1.3,px.y/14.),vec2f(py.x/1.3,py.y/14.));
-    let foot=v.wp.y-landAt(v.wp.xz); let damp=smoothstep(1.7,.1,foot+(mid.x-.5)*2.2);
+    let foot=clearance; let damp=smoothstep(1.7,.1,foot+(mid.x-.5)*2.2);
     c=v.c*.60*(.90+.20*big.y)*(.93+.14*mid.z)*(.96+.08*small.x);
     c*=1.-.30*smoothstep(.54,.78,run.x)*(.4+.6*big.z); c=mix(c,c*vec3f(.66,.62,.55),damp*.75);
     // Long hairlines where the wall has settled, on few walls: taken from the noise without its fine grain, which only makes curls.
@@ -377,15 +379,34 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
   let wet=weatherAt(v.wp.xz).y*(1.-snow)*(1.-cave);
   c*=mix(1.,.62,wet*select(1.,0.,v.layer==7u)); rough=mix(rough,select(.44,.18,v.layer==5u||v.layer==7u),wet);
   let L=solar.sun.xyz; let V=normalize(frame.eye.xyz-v.wp);
-  let H=normalize(L+V);
+  let H=normalize(L+V+vec3f(0.,1e-6,0.));
   let sun=sunlit(v.wp+N*.05,N)*weatherLight(v.wp);
-  let lit=clamp(dot(n,L),0.,1.)*clamp(dot(N,L)*6.+.5,0.,1.)*sun;
-  let F=.04+.5*metal*.5+(.96-.25*metal)*pow(1.-clamp(dot(n,V),0.,1.),5.);
-  let gloss=1.-rough; let power=exp2(2.+8.*gloss);
-  var o=c*shade*(solar.suncol.xyz*lit*.92+skyLight(n,.86)+localLight(v.wp,n));
-  o+=solar.suncol.xyz*lit*pow(clamp(dot(n,H),0.,1.),power)*F*(power+4.)*.06;
+  let visible=clamp(dot(N,L)*6.+.5,0.,1.)*sun;
+  let lit=clamp(dot(n,L),0.,1.)*visible;
+  // Occlude the lower hemisphere where masonry meets the terrain. Keep
+  // floating hulls, transparent sheets and the tunnel lining independent.
+  let contact=(1.-smoothstep(.015,.63,clearance))*(1.-abs(N.y));
+  let foot=select(contact*(1.-cave),0.,marine||sheet||v.layer==7u);
+  let open=.86-.51*foot;
+  let metalness=metal*(1.-snow);
+  let f0=mix(vec3f(.04),clamp(c,vec3f(.12),vec3f(.92)),metalness);
+  // Widen the solar lobe as the pixel footprint outgrows the detail.
+  let footprint=max(length(dx),length(dy));
+  let alpha=clamp(rough*rough+.084*smoothstep(.015,.38,footprint),.065,1.);
+  let diffuse=c*shade*(1.-metalness)*(1.-.17*foot);
+  var o=diffuse*(solar.suncol.xyz*lit*.92+skyLight(n,open)+localLight(v.wp,n));
+  o+=solar.suncol.xyz*visible*sunFacet(n,V,H,alpha,f0);
   let r=reflect(-V,n);
-  o+=mix(mix(solar.gndamb.xyz,solar.skyamb.xyz*1.6,clamp(r.y*1.4+.5,0.,1.)),vec3f(.105,.082,.052)*(.5+.6*max(r.y,0.)),cave*.97)*F*gloss*gloss;
+  let skyWeight=smoothstep(-.23-.52*alpha,.23+.52*alpha,r.y);
+  var environment=mix(solar.gndamb.xyz,solar.skyamb.xyz*1.6,skyWeight);
+  if(rough<.48 && r.y>0. && cave<1.){
+    let sky=mix(atmos(r),solar.hor.xyz,solar.zen.w);
+    environment=mix(environment,sky,smoothstep(0.,.21,r.y)*(1.-smoothstep(.13,.48,rough)));
+  }
+  let rim=pow(1.-clamp(dot(n,V),0.,1.),5.);
+  let specular=mix(f0,vec3f(1.),rim*(1.-alpha));
+  let reflected=mix(environment,vec3f(.105,.082,.052)*(.5+.6*max(r.y,0.)),cave*.97);
+  o+=reflected*specular*(1.-.83*alpha)*(1.-.74*foot);
   if(dist<134.&&solar.phase.x>.1&&cave<.1&&v.layer!=32u){
     let street=streetLight(v.wp,dist);
     let dy=street.z-1.85;

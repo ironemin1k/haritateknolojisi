@@ -72,6 +72,20 @@ fn leafSun(wp:vec3f,n:vec3f,wide:f32) -> f32 {
   if(close.y<1.){still=stillShadow(wp+n*.35,frame.cmat,coastMap,cmp,1.5);}
   return wide*mix(still,close.x,close.y);
 }
+// Single-scattering GGX, height-correlated Smith visibility. The return
+// value includes N.L; geometric shadows and the sun colour stay outside.
+// alpha is the slope distribution width (perceptual roughness squared).
+fn sunFacet(n:vec3f,V:vec3f,H:vec3f,alpha:f32,f0:vec3f) -> vec3f {
+  let nl=clamp(dot(n,solar.sun.xyz),0.,1.);
+  let nv=clamp(dot(n,V),.015,1.);
+  let nh=clamp(dot(n,H),0.,1.);
+  let a2=alpha*alpha;
+  let r=(nh*a2-nh)*nh+1.;
+  let distribution=a2/(3.141593*r*r);
+  let visibility=.5/max(.0001,nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
+  let fresnel=f0+(1.-f0)*pow(1.-clamp(dot(V,H),0.,1.),5.);
+  return fresnel*(distribution*visibility*nl);
+}
 fn skyLight(n:vec3f,open:f32) -> vec3f {
   let storm=solar.zen.w;
   let dome=mix(n.y*.5+.5,pow(clamp(n.y*.5+.5,0.,1.),1.48),storm);
@@ -81,14 +95,18 @@ fn skyLight(n:vec3f,open:f32) -> vec3f {
   return cave*vec3f(.094,.076,.052)*(.75+.35*abs(n.y))+(1.-.97*cave)*mix(solar.gndamb.xyz*1.1,solar.skyamb.xyz*1.28,dome)*occ*overcastKey+(1.-cave)*vec3f(.018,.019,.012)*solar.suncol.xyz*smoothstep(-.05,.35,solar.sun.y);
 }
 /** Karst limestone: pale grey beds, a few ochre ones, broad weathering. Walls, blocks and gravel share it. */
-fn rockTone(wp:vec3f,dolomite:f32) -> vec3f {
+fn rockToneAt(wp:vec3f,dolomite:f32,a:f32,b:f32) -> vec3f {
   let p=wp.xz;
-  let a=textureSampleLevel(noiseMap,smp,p/1730.,0.).x-.5; let b=textureSampleLevel(noiseMap,smp,p/247.,0.).x-.5;
   let level=wp.y+.055*p.x+.035*p.y+36.*a+9.*b;
   let band=textureSampleLevel(noiseMap,smp,vec2f(level/420.,p.x*.00009+.31),0.);
   let pale=mix(vec3f(.655,.645,.625),vec3f(.70,.685,.65),dolomite);
   let warm=mix(pale,vec3f(.69,.585,.44),smoothstep(.58,.82,band.x)*(.12+.26*dolomite));
   return warm*(.88+.26*band.y)*(1.+.26*b);
+}
+fn rockTone(wp:vec3f,dolomite:f32) -> vec3f {
+  let a=textureSampleLevel(noiseMap,smp,wp.xz/1730.,0.).x-.5;
+  let b=textureSampleLevel(noiseMap,smp,wp.xz/247.,0.).x-.5;
+  return rockToneAt(wp,dolomite,a,b);
 }
 fn finish(colour:vec3f,wp:vec3f) -> vec4f {
   let d=distance(frame.eye.xyz,wp);

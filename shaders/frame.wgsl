@@ -46,6 +46,10 @@ struct Frame {
 // 2 crown opacity / opacity times height in units of 32 metres.
 @group(0) @binding(27) var pastureMap: texture_2d_array<f32>;
 fn pastureUV(p:vec2f) -> vec2f {return (p-LAND0+vec2f(2.))/LAND;}
+// What the outcrops, woods and bushes leave round them: broken stone; shade, litter and herbs. Made by tools/karta/sastav.py,
+// a single empty texel in a world without it.
+@group(0) @binding(19) var layMap: texture_2d<f32>;
+fn lyingAt(p:vec2f) -> vec2f {return textureSampleLevel(layMap,edgeSmp,pastureUV(p),0.).xy;}
 
 // xz of the perturbed normal, aerated water, suspended silt. The envelope
 // belongs to the patch of water, not the car's current position or heading.
@@ -82,6 +86,12 @@ fn karst(n1:vec4f,n2:vec4f,n3:vec4f,slope:f32,soil:f32,y:f32,lush:f32,forest:f32
   // Under trees the litter of years covers all but the steep rock.
   return (1.-.88*clamp(forest*1.35,0.,1.)*smoothstep(1.02,.66,slope+(n3.y-.5)*.3))*clamp(smoothstep(.36,.70,slope+(n3.x-.5)*.34+(n2.w-.5)*.02)*(.45+.55*smoothstep(.02,.5,soil))+bare*.90-forest*.62-smoothstep(.55,.95,lush)*.40*(1.-smoothstep(.5,.75,slope)),0.,1.);
 }
+// Limestone is never bare for long: earth washes into its hollows and joints, and whatever grows on a stony slope grows there.
+// The ground, the grass and tools/karta/sastav.py all ask here, so that a bush stands in earth and a tuft beside it.
+fn pocketAt(p:vec2f,slope:f32,lush:f32,shade:f32) -> f32 {
+  let a=textureSampleLevel(noiseMap,smp,p/13.7,0.); let b=textureSampleLevel(noiseMap,smp,p/4.3+.37,0.);
+  return smoothstep(.462,.552,a.x*.42+a.z*.18+b.y*.28+b.w*.12+.12*(lush-.4)+.16*shade-.05*smoothstep(.3,1.1,slope))*(1.-smoothstep(1.15,1.65,slope));
+}
 // Soil pockets that form on wooded shelves. Shared by the ground
 // material and the compute pass that places herbs in the same pockets.
 fn catchment(p:vec3f,wood:f32,up:f32,grain:vec4f) -> f32 {
@@ -92,7 +102,7 @@ fn catchment(p:vec3f,wood:f32,up:f32,grain:vec4f) -> f32 {
   let broken=layer.x*.48+layer.y*.22+grain.w*.30;
   return bank*canopy*(.28+.72*smoothstep(.29,.62,broken+.16*(up-.74)));
 }
-fn meadowTint(n2:vec4f,lush:f32) -> vec3f {return mix(vec3f(.56,.64,.50),vec3f(.94,.80,.52),smoothstep(.22,.74,n2.y+(.5-lush)*.6))*(.74+.44*n2.z);}
+fn meadowTint(n2:vec4f,lush:f32) -> vec3f {return mix(vec3f(.56,.64,.50),vec3f(.86,.77,.58),smoothstep(.22,.74,n2.y+(.5-lush)*.6))*(.74+.44*n2.z);}
 
 fn landHeight(c:vec2i) -> f32 {
   let p=clamp(c,vec2i(0),vec2i(10239,8191));

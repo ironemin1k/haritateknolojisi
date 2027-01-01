@@ -314,7 +314,12 @@ fn airDepth(cam:vec3f,wp:vec3f,dist:f32)->vec3f {
   let path=max(dist-12.,0.);
   let molecular=.000038*path*columnDensity(h0,h1,8200.);
   let humid=clamp(solar.weather.x*.75+solar.phase.z*.65,0.,1.);
-  let salt=mix(.000012,.000034,humid)*path*columnDensity(h0,h1,1480.);
+  // Low marine aerosol layer. Integrate along the whole ray so a
+  // mountain emerging above the inversion keeps its silhouette when the
+  // camera climbs. In a storm the existing rain and fog take over.
+  let light=smoothstep(.015,.31,solar.sun.y)*(1.-solar.phase.x);
+  let marine=.00005*light*(1.-humid)*columnDensity(h0,h1,175.);
+  let salt=path*(mix(.000012,.000034,humid)*columnDensity(h0,h1,1480.)+marine);
   let fog=max(0.,solar.phase.z-.44*solar.weather.x);
   var water=path*.0062*fog*(.26+.74*columnDensity(h0,h1,820.));
   let d=(wp-cam)/max(.001,dist);
@@ -417,8 +422,13 @@ fn aerial(col: vec3f, cam: vec3f, wp: vec3f) -> vec3f {
   let trans=exp(-optical);
   let horizon=distantAir(d);
   let ray=vec3f(.43,.66,.95)*(.86+.18*mu*mu);
+  // Bounded forward lobe of sea salt (Henyey-Greenstein, g = .72).
+  // Scale by aerosol optical depth below, not by total scene distance.
+  let phaseBase=1.5184-1.44*mu;
+  let forward=.4816/(phaseBase*sqrt(phaseBase));
   let sunLobe=pow(max(mu,0.),6.);
-  let mie=mix(vec3f(.72,.83,.95),vec3f(1.14,1.03,.89),sunLobe);
+  let mie=mix(vec3f(.50,.73,1.02),vec3f(1.12,1.02,.87),sunLobe)
+         +solar.glow.xyz*(.092*forward*day*scatter);
   let wetTint=mix(vec3f(.93,.96,1.01),vec3f(1.03,1.01,.98),pow(max(mu,0.),3.));
   let airColour=(ray*air.x+mie*air.y+wetTint*air.z)/max(.000001,air.x+air.y+air.z);
   let clear=mix(vec3f(1.),airColour,scatter*(.38+.62*day));

@@ -169,6 +169,17 @@ void WildSurvey::load() {
             stand.data.insert(stand.data.end(), extra, extra + bytes / sizeof(Plant));
             stand.count = stand.data.size();
         }
+        // Outcrops, forest floor and wood edges of tools/karta/sastav.py. They come last, so every older plant keeps its number.
+        if (hasPart("sastav")) {
+            const auto patch = openPart("sastav");
+            const auto& region = patch.db.at(names[k]);
+            const size_t bytes = region.at(1);
+            if (stand.count >= block || bytes % sizeof(Plant) || bytes / sizeof(Plant) >= block - stand.count)
+                throw runtime_error("Invalid composed plant count. Rebuild tools/karta/sastav.py");
+            const auto* extra = patch.at<Plant>(region);
+            stand.data.insert(stand.data.end(), extra, extra + bytes / sizeof(Plant));
+            stand.count = stand.data.size();
+        }
         if (stand.count >= block) throw runtime_error("Too many plants");
         auto place = [&](size_t i) {
             const auto& p = stand.data[i].p;

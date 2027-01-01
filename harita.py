@@ -115,6 +115,7 @@ def main():
     fetch.add_argument('paket', choices=PACKS, nargs='?', default='wild')
     fetch.add_argument('--hedef', type=Path, help='Alternatif kurulum klasörü')
     commands.add_parser('onizle', help='16 m çözünürlüklü arazi önizlemesi üret')
+    commands.add_parser('sastav', help='Kaya öbeklerini, orman altını ve orman kenarlarını kur. Hazır dünyaya yalnızca sastav.bin ve sastav.json ekler')
     commands.add_parser('shader', help='Çevre WGSL dosyalarını ve drainage.wgsl dosyasını hazırla')
     test = commands.add_parser('test', help='Paketlenmiş harita üzerinde geometri ve bitki kontrollerini çalıştır')
     test.add_argument('klasor', type=Path, nargs='?', default=WILD)
@@ -126,13 +127,22 @@ def main():
         print(ROOT / 'work/preview/base.png')
     elif args.command == 'shader':
         shaders()
+    elif args.command == 'sastav':
+        if not (WILD / 'pastures.bin').is_file():
+            raise SystemExit('Önce harita.py indir komutunu çalıştırın.')
+        run('sastav.py', WILD)
+        run('check_sastav.py', WILD)
     else:
         if not (args.klasor / 'sites.bin').is_file():
             raise SystemExit('Önce harita.py indir komutunu çalıştırın veya paket klasörünü belirtin.')
         for name in TESTS:
             print(f'--- {name} ---', flush=True)
             run('check_' + name + '.py', args.klasor)
-        print(f'{len(TESTS)} kontrol geçti.')
+        composed = (args.klasor / 'sastav.json').is_file()
+        if composed:
+            print('--- sastav ---', flush=True)
+            run('check_sastav.py', args.klasor)
+        print(f'{len(TESTS) + composed} kontrol geçti.')
 
 
 if __name__ == '__main__':
