@@ -72,6 +72,20 @@ fn leafSun(wp:vec3f,n:vec3f,wide:f32) -> f32 {
   if(close.y<1.){still=stillShadow(wp+n*.35,frame.cmat,coastMap,cmp,1.5);}
   return wide*mix(still,close.x,close.y);
 }
+// Single-scattering GGX, height-correlated Smith visibility. The return
+// value includes N.L; geometric shadows and the sun colour stay outside.
+// alpha is the slope distribution width (perceptual roughness squared).
+fn sunFacet(n:vec3f,V:vec3f,H:vec3f,alpha:f32,f0:vec3f) -> vec3f {
+  let nl=clamp(dot(n,solar.sun.xyz),0.,1.);
+  let nv=clamp(dot(n,V),.015,1.);
+  let nh=clamp(dot(n,H),0.,1.);
+  let a2=alpha*alpha;
+  let r=(nh*a2-nh)*nh+1.;
+  let distribution=a2/(3.141593*r*r);
+  let visibility=.5/max(.0001,nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
+  let fresnel=f0+(1.-f0)*pow(1.-clamp(dot(V,H),0.,1.),5.);
+  return fresnel*(distribution*visibility*nl);
+}
 fn skyLight(n:vec3f,open:f32) -> vec3f {
   let storm=solar.zen.w;
   let dome=mix(n.y*.5+.5,pow(clamp(n.y*.5+.5,0.,1.),1.48),storm);

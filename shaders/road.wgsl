@@ -341,7 +341,12 @@ fn asphalt(p:vec2f,dx:vec2f,dy:vec2f,r:Road,dist:f32) -> Paint {
   // Wheels polish two bands in each lane and carry dust off them; engines drip between, brakes leave dark strokes.
   let lanes=select(r.half*.5,select(2.83,6.53,abs(r.u)>4.68),r.kind<=1u&&r.half>7.); let v=abs(abs(r.u)-lanes);
   let wander=.10*sin(r.s*.021+own*6.)+.06*sin(r.s*.067);
-  let band=exp(-pow((v+wander-.80)/.30,2.)); c*=1.+band*(.07+.10*worn)*(.6+.8*coarse.w)-exp(-v*v*6.)*(.07+.12*cloud.x);
+  // Filter the two tyre paths across the pixel. Keep their integrated
+  // width as they merge in the distance, also on the bridge deck.
+  let spread=sqrt(.09+fu*fu/6.);
+  let tyre=(v+wander-.80)/spread;
+  let band=exp(-tyre*tyre)*(.30/spread);
+  c*=1.+band*(.07+.10*worn)*(.6+.8*coarse.w)-exp(-v*v*6.)*(.07+.12*cloud.x);
   let along=textureSampleGrad(noiseMap,smp,vec2f(r.u*.31+own+floor(day)*.37,r.s*.0047),vec2f(fu*.31,0.),vec2f(0.,fs*.0047)); c*=.95+.10*along.y;
   // The seam where one half was laid against the other.
   let seam=stripe(r.u-.12,.02,fu*1.2)*(.35+.65*cloud.z); c*=1.-.42*seam*near;
@@ -412,7 +417,11 @@ fn asphalt(p:vec2f,dx:vec2f,dy:vec2f,r:Road,dist:f32) -> Paint {
   c=mix(c,vec3f(.70,.70,.67)*(.86+.2*grit.x),paint);
   var bump=vec2f(0.);
   if(near>.01){let e=.010; let g1=stir(p+vec2f(e,0.),1.53,dx,dy).x; let g2=stir(p+vec2f(0.,e),1.53,dx,dy).x; bump=vec2f(g1-grit.x,g2-grit.x)*1.05;}
-  return Paint(c,-bump*near,(.35+.65*modern)*(1.-.5*grit.x)*(1.-.5*seal)+.5*seal*near,paint);
+  // Traffic smooths the binder in the tracks. Worn edges, loose grit and
+  // paint have a broader highlight than the polished aggregate between them.
+  let polish=clamp(.21+.31*modern+.37*band+.24*(along.y-.5)+.21*(.5-grit.x),.09,.96);
+  let slick=mix(polish,.83,seal*near)*(1.-.66*loss);
+  return Paint(c,-bump*near*(1.-.48*band),mix(slick,.34,paint),paint);
 }
 fn toss(p:vec2i,seed:i32) -> vec4f {
   var v=vec4u(vec2u(p),u32(seed),u32(p.x*7+p.y*13+seed*101));

@@ -101,18 +101,20 @@ var<private> dug:f32=1.;
 /** Set by spray.wgsl: the colour of a patch this wide is wanted, not of a pixel. */
 var<private> swatch:f32=0.;
 /** Two dominant axes for walls. */
-fn wall(layer:i32,wp:vec3f,n:vec3f,dx:vec3f,dy:vec3f,scale:f32) -> array<vec3f,2> {
+// In a vertical projection +V points down. Preserve the world Y
+// component of the scanned gradient separately from the height channel.
+fn wall(layer:i32,wp:vec3f,n:vec3f,dx:vec3f,dy:vec3f,scale:f32) -> Sample {
   let size=SPAN[layer]*scale; let s=1./size; let k=sides(n); let e=pieceAt(layer,wp,size);
   var c=vec3f(0.); var bump=vec3f(0.); var h=0.;
   if(k.x>.04){
     let r=scanAt(layer,vec2f(wp.z,-wp.y)*s,vec2f(dx.z,-dx.y)*s,vec2f(dy.z,-dy.y)*s,e);
-    c+=r[0]*k.x; h+=r[1].z*k.x; bump+=vec3f(0.,r[1].y,r[1].x)*k.x;
+    c+=r[0]*k.x; h+=r[1].z*k.x; bump+=vec3f(0.,-r[1].y,r[1].x)*k.x;
   }
   if(k.y>.04){
     let r=scanAt(layer,vec2f(wp.x,-wp.y)*s+.37,vec2f(dx.x,-dx.y)*s,vec2f(dy.x,-dy.y)*s,e);
-    c+=r[0]*k.y; h+=r[1].z*k.y; bump+=vec3f(r[1].x,r[1].y,0.)*k.y;
+    c+=r[0]*k.y; h+=r[1].z*k.y; bump+=vec3f(r[1].x,-r[1].y,0.)*k.y;
   }
-  return array<vec3f,2>(c,vec3f(bump.xz,h));
+  return Sample(c,h,bump);
 }
 /** Two pieces of one scan, the higher stone of the two on top where they meet. */
 fn scanAt(layer:i32,uv:vec2f,gx:vec2f,gy:vec2f,e:Piece) -> array<vec3f,2> {
@@ -131,7 +133,7 @@ fn drape(layer:i32,wp:vec3f,N:vec3f,dx:vec3f,dy:vec3f,dist:f32,mask:f32,scale:f3
   if(steep<.99){o=ground(layer,wp.xz/scale,dx.xz/scale,dy.xz/scale,dist,mask);}
   if(steep>.01){
     let w=wall(layer,wp,normalize(vec3f(N.x,0.,N.z)+vec3f(1e-4,0.,0.)),dx,dy,scale);
-    let q=Sample(w[0],w[1].z,vec3f(w[1].xy,1.)); if(steep>=.99){return q;}
+    let q=Sample(w.c,w.h,vec3f(w.n.xz,1.)); if(steep>=.99){return q;}
     o=blendTwo(o,q,steep);
   }
   return o;
@@ -559,13 +561,15 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     let cheek=normalize(vec3f(body_.x,0.,body_.z)+vec3f(1e-5,0.,0.)); face=normalize(mix(face,cheek,upright*smoothstep(.80,.50,abs(dot(cheek,face))))+vec3f(1e-5,0.,0.));
     let big=wall(DOLOMITE,wp,face,dx3,dy3,1.7);
     let mid=wall(LEDGE,wp,face,dx3,dy3,1.25);
-    var rc=mix(big[0],mid[0],.15+.5*smoothstep(.35,.65,n2.y));
-    var rb=big[1]*vec3f(.8,.8,1.)+mid[1]*vec3f(.75,.75,0.);
+    var rc=mix(big.c,mid.c,.15+.5*smoothstep(.35,.65,n2.y));
+    var rb=vec3f(big.n.xz*.8+mid.n.xz*.75,big.h);
+    var vertical=big.n.y*.8+mid.n.y*.75;
     if(dist<70.){
       let fine=wall(BOULDER,wp,face,dx3,dy3,1.45);                       // the cracked slab scan holds up at arm's length
       let k=.88*smoothstep(70.,20.,dist);
-      rc=mix(rc,rc*fine[0]/vec3f(.491,.479,.440),k);
-      rb+=vec3f(fine[1].xy*k*1.3,0.);
+      rc=mix(rc,rc*fine.c/vec3f(.491,.479,.440),k);
+      rb+=vec3f(fine.n.xz*k*1.3,0.);
+      vertical+=fine.n.y*k*1.3;
     }
     // Slabs that lean back show their upper side, where a wall would only smear.
     let lean=smoothstep(.64,.82,min(min(N.y,real.y),abs(body_.y)));
@@ -589,7 +593,13 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     let bed_=beds(wp,n2.y+.05*n3.y,dx3,dy3);
     layerUp=clamp(-bed_.x*1.3,-.5,.5)*steep;
     let sheet=textureSampleLevel(noiseMap,smp,vec2f((wp.x*.8-wp.z*.6)/171.,wp.y/97.+(wp.x+wp.z)/610.),0.); let laid=.02+.75*smoothstep(.52,.72,sheet.x*.60+n3.w*.22+n2.x*.18);            // on some faces the beds are cut clean, on others weathered shut
-    rc*=1.-.34*bed_.y*steep*laid;
+    // Darken recessed ledges only while the scan can resolve them.
+    // Suppress subpixel grooves and their normals together at distance.
+    let resolved=1.-smoothstep(.34,2.6,max(length(dx3),length(dy3)));
+    let recessed=1.-smoothstep(.16,.54,rb.z);
+    let cavity=clamp(.54*bed_.y*laid+.36*recessed,0.,.72)*steep*resolved;
+    rc*=mix(vec3f(1.),vec3f(.30,.35,.41),cavity);
+    vertical*=resolved*(1.-lean);
     // Ochre seeps and the black ink strokes that water leaves on a wall, here and there.
     let streak=textureSampleGrad(noiseMap,smp,vec2f((p.x-p.y)*.0125,wp.y*.0034),max(vec2f(abs(dx.x-dx.y)*.0125,0.),vec2f(.012,0.)),vec2f(0.,.012));
     let wall_=smoothstep(1.2,2.2,slope)*smoothstep(.40,.62,n2.w*.6+n3.w*.4);
@@ -617,7 +627,7 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     let rim=clamp((rock-.5+(rb.z-h)*.8)*mix(7.,2.6,soilEdge)+.5,0.,1.)*smoothstep(.0,.12,rock);
     let r=mix(rim,rock,max(smoothstep(25.,120.,dist),.45*soilEdge));
     c=mix(c,rc,r); h=mix(h,rb.z,r);
-    bump=mix(bump,vec3f(rb.x,(big[1].z-.5)*.2+layerUp,rb.y),r);
+    bump=mix(bump,vec3f(rb.x,vertical+layerUp,rb.y),r);
   }
   // The depth of litter depends on the canopy and how much of the slope
   // faces upward. Carry one loose, broken layer over both the limestone
@@ -851,31 +861,46 @@ fn shadeLand(wp:vec3f,N:vec3f,g:Ground,open:f32) -> vec4f {
   // Light returned by the sunlit slope opposite.
   let bounce=solar.suncol.xyz*vec3f(.034,.031,.024)*(1.-open)*1.6*smoothstep(-.1,.4,L.y);
   var c=albedo*(solar.suncol.xyz*wrap*sun*.9+skyLight(g.n,occ)+bounce+localLight(wp,g.n));
-  let H=normalize(L+V);
+  let H=normalize(L+V+vec3f(0.,.000001,0.));
   let F=pow(1.-clamp(dot(g.n,V),0.,1.),5.);
   let gloss=water*(1.-g.snow)*(1.-.86*g.dull);
-  if(gloss>.01){
-    c+=above*gloss*(.02+(.32+.16*sky.y*smoothstep(220.,40.,dist))*F)*occ;
+  // Use one reflection for the binder and its wet film. Standing water
+  // has its own normal below. Keep the non-road runoff and clay responses.
+  let asphaltMix=select(0.,smoothstep(.0,.18,g.slick),lane.kind<5u);
+  if(gloss>.01 && asphaltMix<1.){
+    let skyFilm=above*(.02+(.32+.16*sky.y*(1.-smoothstep(40.,220.,dist)))*F)*occ;
     var glint=pow(max(0.,dot(g.n,H)),90.)*.7;
     if(g.clay>.01){
-      // A particulate water film over clay. GGX with correlated Smith
-      // visibility, dielectric Fresnel and a wider lobe on rough ridges.
-      // The standing water reflection is composited separately below.
-      let nl=clamp(raw,0.,1.);
-      let nv=clamp(dot(g.n,V),.01,1.);
-      let nh=clamp(dot(g.n,H),0.,1.);
       let a=mix(.245,.43,smoothstep(.24,.63,g.h));
-      let a2=a*a;
-      let r=(nh*a2-nh)*nh+1.;
-      let D=a2/(3.141593*r*r);
-      let vis=.5/max(.0001,nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
-      let fresnel=.022+.978*pow(1.-clamp(dot(V,H),0.,1.),5.);
-      glint=mix(glint,D*vis*fresnel*nl,smoothstep(.01,.42,g.clay));
+      let clayLight=sunFacet(g.n,V,H,a,vec3f(.022));
+      glint=mix(glint,clayLight.x,smoothstep(.01,.42,g.clay));
     }
-    c+=solar.suncol.xyz*sun*glint*gloss;
+    c+=(skyFilm+solar.suncol.xyz*sun*glint)*gloss*(1.-asphaltMix);
   }
-  if(g.slick>.004){
-    // Polished stone in the binder: a sheen towards a low sun, dull from above.
+  if(asphaltMix>0.){
+    let polished=clamp(g.slick,0.,1.);
+    let film=gloss*smoothstep(.08,.74,gloss);
+    let coat=film*(.48+.52*polished);
+    let alpha=mix(.61-.28*polished,.195-.12*polished,coat);
+    let normal=normalize(mix(g.n,N,.72*coat));
+    let f0=mix(.043,.021,coat);
+    let direct=sunFacet(normal,V,H,alpha,vec3f(f0));
+    let nv=clamp(dot(normal,V),0.,1.);
+    let rim=pow(1.-nv,5.);
+    // Rough surfaces integrate more of the upper hemisphere. On exposed
+    // wet tracks the reflected horizon retains the colour of the sun.
+    let ray=reflect(-V,normal);
+    var skyImage=above;
+    if(coat>.02 && cave<1.){
+      let reflected=normalize(vec3f(ray.x,max(.025,ray.y),ray.z));
+      let horizon=mix(atmos(reflected),solar.hor.xyz,solar.zen.w);
+      skyImage=mix(above,horizon,(1.-cave)*smoothstep(.02,.59,coat));
+    }
+    let reflectance=(f0+(1.-f0)*rim)*(1.-.86*alpha)*(.28+.72*polished);
+    let coverage=asphaltMix*(1.-g.snow)*(1.-g.pool);
+    c=mix(c,c*(1.-reflectance)+skyImage*occ*reflectance+
+          solar.suncol.xyz*direct*sun*macroLit,coverage);
+  }else if(g.slick>.004){
     c+=(solar.suncol.xyz*sun*pow(max(0.,dot(g.n,H)),26.)*.16+above*F*.16*occ)*g.slick;
   }
   if(g.pool>.004){

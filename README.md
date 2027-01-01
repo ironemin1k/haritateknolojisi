@@ -81,6 +81,14 @@ Yol raporunu orijinal paketle de üretebilirsiniz. İkinci parametrede henüz va
 
 Standart tarama, yol boyunca iki metrede bir beş enine konumda araziyi tasarım kotuyla karşılaştırır. 22 cm üstündeki ve 35 cm altındaki örnekleri sayar. Alçak örneklerden köprü yüzeyinin tasarım kotuna 20 cm'den yakın olduğu noktaları ayrıca gösterir. Sık tarama, tabliyeleri ve tünelleri dışarıda bırakarak 50 cm'de bir dokuz enine konum ölçer. Pozitif sapma, arazinin yol profilinden yüksek olduğunu gösterir. Kavşaklarda aynı zemini paylaşan farklı eğimler büyük sapmalara yol açabilir. Sürüş davranışını ana oyunda kontrol edin.
 
+## Adriyatik ışığı ve yüzeyleri
+
+[Deniz](shaders/sea.wgsl), [asfalt](shaders/land.wgsl) ve [yapılar](shaders/sites.wgsl) güneş yansıması için [aynı GGX hesabını](shaders/light.wgsl) kullanır. Yolun cilalanan tekerlek izleri, şerit boyası ve gevşek kenarları ışığı farklı genişliklerde yansıtır. Sığ sularda görüş açısı ve kırılma, deniz tabanından ne kadar ışık geldiğini belirler. Dikey kireç taşı yüzeylerinde normal haritasının yükseklik doğrultusundaki eğimi de aydınlatmaya katılır.
+
+**Ana projeye aktarım** için `shaders/light.wgsl`, `land.wgsl`, `road.wgsl`, `sea.wgsl` ve `sites.wgsl` dosyalarını birlikte taşıyın. Atmosfer kodunun iki kopyasını da güncelleyin. Bunlar [sky.wgsl](bin/data/wild/sky.wgsl) ve [lib.js](generators/sky/lib.js) içindedir. Ana projede üretilmiş bir `bin/data/scene.json` varsa önce yedekleyin ve o projede `py -3.12 tools/atmosphere.py --sky-only` ile gökyüzünü eşleyin. Ardından `py -3.12 harita.py shader` komutunu bu depoda çalıştırıp üretilen çevre dosyalarını veya ana projenin `WildShaders` hedefini kullanın. Malzeme değişiklikleri büyük dünya dosyalarını yeniden üretmeyi gerektirmez. D106 genişlik düzeltmesi için yukarıdaki paket adımı ayrıdır.
+
+**Görsel kontrol** için ana oyunun festival çalıştırıcısında [adriatic.fst](tools/qa/adriatic.fst) sahnesini iki sürümde aynı mevsim ve grafik ayarlarıyla çalıştırın. Pag'da uzak sırtların ayrımını, su çizgisinde parlama ve köpüğü, kuru ve yağmur sonrası D106'da şerit okunurluğunu, marinada metal ve cam yüzeyleri gündüz ve gece karşılaştırın. Hareketli görüntüde titreşim ve kare süresi için ayrıca [Pag rotasını](tools/qa/pag-route.fst) kullanın.
+
 ## Tam üretim
 
 Güncel üretim zinciri [build.py](tools/karta/build.py) içindedir. Tam üretim daha fazla RAM ve disk alanı kullanır. Windows yazı tipleri, OpenGL ve CUDA destekli NVIDIA GPU gerekir. Projede kullanılan PyTorch sürümünü temel kurulumdan sonra ayrıca kurun.
