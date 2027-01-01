@@ -60,6 +60,27 @@ py -3.12 harita.py shader
 
 Testler yapıları, Pag Köprüsü'nü, bitkileri, tünel girişlerini, sokakları, tünel tabanlarını, yol sonlarını ve D8 kaya ağlarını denetler. Bunlar sürüş veya ekran kartı performans testi değildir. `shader` komutu WGSL dosyalarını kopyalar ve `generators/core/surfaces.js` içinden `drainage.wgsl` üretir.
 
+## Yol taraması ve Pag Köprüsü
+
+Hazır `harita-v1` paketinde D106 tabliyesi 7,60 metreye genişletilmiş olsa da köprünün orta kısmında enine temas koordinatları ve çizim için kodlanan genişlik 7,20 metreye göre kalmıştı. Aşağıdaki komutlar düzeltilmiş bir kopya üretir, 320 köprü ucunu ve Pag üzerindeki beş parçayı denetler, ardından mevcut testleri çalıştırır. Kopya için yeni bir klasör ve yaklaşık 2 GB boş alan gerekir.
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+& $py tools/karta/pag_lanes.py bin/data/wild work/pag-v2
+& $py tools/karta/check_decks.py work/pag-v2 --lanes
+& $py harita.py test work/pag-v2
+```
+
+Düzeltme yalnızca kopyadaki `sites.bin` dosyasına yazılır. Tam üretimde `pag_approach.py` aynı işlemi yapar. Ana oyunda denemek için aynı sürüme ait ayrı bir oyun kopyası kullanın. Farklı yapıların veya düzenlenmiş bir dünyanın üzerine hazır `sites.bin` kopyalamayın.
+
+Yol raporunu orijinal paketle de üretebilirsiniz. İkinci parametrede henüz var olmayan bir CSV dosyası belirtin.
+
+```powershell
+& $py tools/karta/road_report.py bin/data/wild work/yollar.csv
+```
+
+Standart tarama, yol boyunca iki metrede bir beş enine konumda araziyi tasarım kotuyla karşılaştırır. 22 cm üstündeki ve 35 cm altındaki örnekleri sayar. Alçak örneklerden köprü yüzeyinin tasarım kotuna 20 cm'den yakın olduğu noktaları ayrıca gösterir. Sık tarama, tabliyeleri ve tünelleri dışarıda bırakarak 50 cm'de bir dokuz enine konum ölçer. Pozitif sapma, arazinin yol profilinden yüksek olduğunu gösterir. Kavşaklarda aynı zemini paylaşan farklı eğimler büyük sapmalara yol açabilir. Sürüş davranışını ana oyunda kontrol edin.
+
 ## Tam üretim
 
 Güncel üretim zinciri [build.py](tools/karta/build.py) içindedir. Tam üretim daha fazla RAM ve disk alanı kullanır. Windows yazı tipleri, OpenGL ve CUDA destekli NVIDIA GPU gerekir. Projede kullanılan PyTorch sürümünü temel kurulumdan sonra ayrıca kurun.
