@@ -28,9 +28,9 @@ shot adriatic-rain
 hour 8.94 1
 run 1
 shot adriatic-drying
-hour 15.1 1
+hour 16.26 1
 put -2016 608 135
-lens -2081 4 652 -2092 1 640 37.4 0
+lens -2061 5.5 781 -2051 3 792 30.68 0
 run 35
 shot adriatic-marina
 hour 22 1

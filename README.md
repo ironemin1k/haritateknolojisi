@@ -89,6 +89,8 @@ Standart tarama, yol boyunca iki metrede bir beş enine konumda araziyi tasarım
 
 **Görsel kontrol** için ana oyunun festival çalıştırıcısında [adriatic.fst](tools/qa/adriatic.fst) sahnesini iki sürümde aynı mevsim ve grafik ayarlarıyla çalıştırın. Pag'da uzak sırtların ayrımını, su çizgisinde parlama ve köpüğü, kuru ve yağmur sonrası D106'da şerit okunurluğunu, marinada metal ve cam yüzeyleri gündüz ve gece karşılaştırın. Hareketli görüntüde titreşim ve kare süresi için ayrıca [Pag rotasını](tools/qa/pag-route.fst) kullanın.
 
+**Önce ve sonra** görselleri için [Pag Köprüsü](tools/qa/adriatic/side.jpg), [ıslak D106](tools/qa/adriatic/road.jpg), [marina](tools/qa/adriatic/boat.jpg) ve [akşam ışığı](tools/qa/adriatic/low.jpg) çekimlerini açabilirsiniz. Her çiftte solda `889aa0f`, sağda `935e3fa` ve düzeltilmiş Pag paketi bulunur. Kamera, ışık, rüzgâr ve pozlama sabittir. Görüntüler harita verisi ve WGSL dosyalarıyla ayrı bir WebGPU testinde üretildi. Bu testte bitki örtüsü, trafik ve oyunun son görüntü işleme aşamaları yoktur.
+
 ## Tam üretim
 
 Güncel üretim zinciri [build.py](tools/karta/build.py) içindedir. Tam üretim daha fazla RAM ve disk alanı kullanır. Windows yazı tipleri, OpenGL ve CUDA destekli NVIDIA GPU gerekir. Projede kullanılan PyTorch sürümünü temel kurulumdan sonra ayrıca kurun.
