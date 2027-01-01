@@ -104,6 +104,10 @@ git push -u origin harita-gelistirme
 
 Ana projeye dönüşte yalnızca değiştirdiğiniz kaynakları aynı göreli yollara aktarın. Oyundaki çizim ve sürüş için ana projenin derlemesini ve dünya testlerini kullanın. [tools/qa](tools/qa) içindeki sahne tarifleri de tam oyunla çalışır.
 
+## Dağlar ve zemin
+
+[land.wgsl](shaders/land.wgsl) kaya yüzeylerindeki aşınmayı, [ranges.wgsl](shaders/ranges.wgsl) ortak zemin örneklemesini ve uzak dağları, [light.wgsl](shaders/light.wgsl) kireçtaşı rengini belirler. Bu dosyaları güncelledikten sonra `harita.py shader` yeterlidir. [Kamera rotası ve WebGPU testi](tools/qa/karst/README.md) doku tekrarını ve mesafeye bağlı geçişleri denetlemeye yardımcı olur.
+
 ## Kaynaklar
 
 Yükseklik verileri [Copernicus DEM GLO-30](tools/karta/DEM-attribution.md). [Türetilmiş arazi atfı](licenses/Copernicus-DEM.txt) ve [diğer kaynakların bildirimleri](licenses) depoda bulunur. `tools/karta/dem` klasöründe yalnızca yükseklik karolarını tutun.

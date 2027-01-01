@@ -1,0 +1,7 @@
+{
+  "name": "maestral-karst-qa",
+  "private": true,
+  "dependencies": {
+    "webgpu": "0.6.2"
+  }
+}

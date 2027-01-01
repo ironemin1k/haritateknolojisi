@@ -64,13 +64,14 @@ fn cornerAt(g:vec2f,p:Patch) -> vec3f {
   return o;
 }
 
-// Sample, flat, blendTwo, loose and ground live in ranges.wgsl so inner
+// Sample, flat, blendTwo, scatter and ground live in ranges.wgsl so inner
 // survey and outer ranges share identical multi-scale scans and field shading.
 /** Crushed stone has depth. The look is followed down into the scan until it meets a stone, and from there up again towards the sun. */
 struct Dig { p:vec2f, lit:f32 };
 fn dig(layer:i32,p:vec2f,N:vec3f,V:vec3f,L:vec3f,deep:f32,px:f32) -> Dig {
-  let wide_=SPAN[layer]; let pick=(textureSampleLevel(noiseMap,smp,p/(wide_*11.),3.).x+textureSampleLevel(noiseMap,smp,p.yx/(wide_*17.3)+.29,3.).z)*13.; let i=floor(pick); let f=pick-i;
-  let a=sin(vec2f(3.,7.)*i)*wide_*4.; let b=sin(vec2f(3.,7.)*(i+1.))*wide_*4.; let s=1./wide_; let lod=max(0.,log2(px*s*2048.)); let k=smoothstep(.2,.8,f);
+  let wide_=SPAN[layer]; let pick=scanChoice(p,wide_); let i=floor(pick);
+  let a=scanOffset(i)*wide_; let b=scanOffset(i+1.)*wide_;
+  let s=1./wide_; let lod=max(0.,log2(px*s*2048.)); let k=scanWeight(pick);
   let vn=max(dot(V,N),.16); let run=-(V.xz-N.xz*dot(V,N))/vn*deep; let n=mix(20.,8.,vn);
   var t=0.; var gone=0.; var was=0.; var at=p;
   for(var j=1.;j<=20.;j+=1.){
@@ -167,6 +168,25 @@ fn beds(wp:vec3f,warp:f32,dx:vec3f,dy:vec3f) -> vec2f {
     o+=vec2f(((b.x-a.x)+(b.y-a.y)*.6)/.008/41.,joint)*share;
   }
   return o;
+}
+
+// Follow the same bedding plane as raised() in relief.wgsl. Resolve the lip
+// and the cut below it together, fading both before they span a single pixel.
+fn beddingUV(w:vec3f) -> vec2f {
+  return vec2f((w.y+.055*w.x+.035*w.z)/27.,(w.x-w.z)*.0021);
+}
+fn limestoneBed(wp:vec3f,dx:vec3f,dy:vec3f,fold:f32) -> vec2f {
+  let gx=beddingUV(dx); let gy=beddingUV(dy);
+  let px=max(abs(gx.x),abs(gy.x))*27.;
+  let resolved=1.-smoothstep(.18,1.15,px);
+  if(resolved==0.){return vec2f(0.);}
+  let uv=beddingUV(wp)+vec2f(5.*fold/27.,0.);
+  let step_=max(.14,px);
+  let a=textureSampleGrad(noiseMap,smp,uv,gx,gy).xy;
+  let b=textureSampleGrad(noiseMap,smp,uv+vec2f(step_/27.,0.),gx,gy).xy;
+  let wall=smoothstep(vec2f(.30),vec2f(.62),vec2f(dot(a,vec2f(.6,.4)),dot(b,vec2f(.6,.4))));
+  let tilt=clamp((wall.x-wall.y)*.21/step_,-.65,.65);
+  return vec2f(tilt,1.-wall.x)*resolved;
 }
 
 // rows(), poljeCropAt() and field() live in ranges.wgsl for seamless border continuity.
@@ -368,7 +388,7 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
   base.c=sward(mix(vec3f(grey)*vec3f(1.05,1.,.82),base.c,.86),wp.y);
   // Terra rossa: the red earth lies in the hollows and shows between the tufts.
   let red=clamp(smoothstep(.54,.78,n2.x*.45+n3.z*.55+.22*smoothstep(.25,.8,soil)-.14*lush),0.,1.)*(1.-high*.8)*smoothstep(.75,.35,slope);
-  if(red>.01){var r=flat(SOIL,p,dx,dy,1.6,.5); r.c*=EARTH*(.8+.4*n2.z)*(1.-.62*smoothstep(.09,.20,r.c.g)); r.c=mix(r.c,dot(r.c,vec3f(.45,.4,.15))*vec3f(1.42,.94,.66),.55); base=blendTwo(base,r,red*.66*(1.-.75*smoothstep(.2,.5,wood)));}
+  if(red>.01){var r=redSoil(p,dx,dy,n3); r.c*=EARTH*(.8+.4*n2.z)*(1.-.62*smoothstep(.09,.20,r.c.g)); r.c=mix(r.c,dot(r.c,vec3f(.45,.4,.15))*vec3f(1.42,.94,.66),.55); base=blendTwo(base,r,red*.66*(1.-.75*smoothstep(.2,.5,wood)));}
   }
   if(forest>.01&&!sheer&&stony<.94){
     let conifer=smoothstep(520.,700.,wp.y+190.*(n1.x-.5));
@@ -418,7 +438,7 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     s.c*=STONE*(.80+.40*n2.z)*mix(vec3f(1.),vec3f(.97,.98,1.02),dolomite)*1.06;
     if(far>.01){
       // Farther off, tufts, shrubs and stones read as one mottled skin.
-      let m=flat(CRAG,p,dx,dy,1.,.4); s=Sample(mix(s.c,m.c*STONE*(.84+.32*n2.y),far*mix(.80,.45,tilt)),s.h,mix(s.n,m.n,far*.6));
+      let m=outcrop(p,dx,dy,n2); s=Sample(mix(s.c,m.c*STONE*(.84+.32*n2.y),far*mix(.80,.45,tilt)),s.h,mix(s.n,m.n,far*.6));
       let mesh=textureSampleGrad(noiseMap,smp,p/83.+.3,dx/83.,dy/83.);
       s.c=mix(s.c,mix(vec3f(.115,.110,.050),vec3f(.052,.066,.030),mesh.z),smoothstep(.45,.62,mesh.x*.6+mesh.y*.4+.10*lush)*smoothstep(1650.,1150.,wp.y)*far*.72);
     }
@@ -596,7 +616,15 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     // Cooler weathered limestone in the joints, warm faces on the exposed shelves.
     let highDay=smoothstep(160.,500.,wp.y)*smoothstep(.12,.48,solar.sun.y);
     rc*=mix(vec3f(1.),mix(vec3f(.72,.77,.829),vec3f(1.02,.99,.948),smoothstep(.28,.70,rb.z*.55+n2.y*.45)),highDay*.62);
-    rc*=rockTone(wp,dolomite)*mix(vec3f(1.),vec3f(.42,.43,.45),smoothstep(.52,.68,streak.x)*wall_*.75)*mix(vec3f(1.),vec3f(1.04,.80,.55),smoothstep(.55,.72,streak.z)*wall_*.65);
+    rc*=rockToneAt(wp,dolomite,n1.x-.5,n2.x-.5)*mix(vec3f(1.),vec3f(.42,.43,.45),smoothstep(.52,.68,streak.x)*wall_*.75)*mix(vec3f(1.),vec3f(1.04,.80,.55),smoothstep(.55,.72,streak.z)*wall_*.65);
+    // Softer beds erode below the hard cap. Dark mineral deposits gather
+    // where those recesses meet the vertical grooves from water runoff.
+    let ledge=limestoneBed(wp,dx3,dy3,n2.y);
+    let wornBed=ledge.y*steep*(.55+.45*clean);
+    let groove=1.-smoothstep(.04,.31,run.z);
+    let patina=clamp(wornBed*(.46+.44*groove+.28*bed_.y),0.,1.);
+    rc*=mix(vec3f(1.),vec3f(.30,.34,.39),patina);
+    layerUp+=ledge.x*steep*(.58+.42*laid);
     // Macro Dinaric geological stratification, talus aprons & subalpine klekovina at mid/far range.
     let macroShare=smoothstep(240.,1350.,dist);
     if(macroShare>.01){
@@ -647,7 +675,7 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
   // Turf holds on ledges between the walls.
   let crag=smoothstep(.1,.5,rock)*smoothstep(.98,.6,rock)*smoothstep(1500.,1200.,wp.y)*smoothstep(25.,130.,dist);
   if(crag>.02){
-    let g=flat(CRAG,p,dx,dy,1.,.4);
+    let g=outcrop(p,dx,dy,n2);
     c=mix(c,g.c*STONE*1.2*(.8+.4*n2.x),crag*.6);
     bump=mix(bump,vec3f(g.n.x,0.,g.n.y),crag*.5);
   }
@@ -671,7 +699,7 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     let crown=dirt&&abs(lane.u)<.78;
     let k=select(smoothstep(.60,.70,edge),smoothstep(.48,.79,edge),crown);
     // makadam: pale crushed limestone rolled into the earth of the place, which stays on the crown and the verge
-    var earth=flat(SOIL,q,dx,dy,1.6,.5); earth.c*=1.-.62*smoothstep(.09,.20,earth.c.g);
+    var earth=redSoil(q,dx,dy,n3); earth.c*=1.-.62*smoothstep(.09,.20,earth.c.g);
     let clay=mix(vec3f(1.02,.92,.74)*dot(earth.c*EARTH,vec3f(.4,.4,.2)),earth.c*EARTH,smoothstep(.46,.68,n2.x*.5+n3.z*.5)*.85);
     let m1=textureSampleGrad(noiseMap,smp,p/6.7,dx/6.7,dy/6.7);
     let rolled=smoothstep(.60,.74,edge+(m1.y-.5)*.24)*mix(1.,.55,smoothstep(.46,.66,m1.x*.5+n3.y*.5)*(1.-packed));
