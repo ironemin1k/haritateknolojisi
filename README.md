@@ -87,6 +87,26 @@ Adım sırası `compose → land → roads → mend → earth → pack → first
 * Ağaç üretimini ayrı klasörde deneyin. `& $py tools/karta/drvo.py inputs/drvo work/agac work/yaprak work/agac-onizleme` komutu güncel dünyaya dokunmaz.
 * [tools/alpi](tools/alpi) ve [generators](generators) önceki üretim araçlarını da içerir. Bazıları ana projenin sahnesini ve çalışma dosyalarını ister. İsteğe bağlı JavaScript araçları için Node.js 22.16 ve `npm ci --prefix tools --ignore-scripts` kullanılabilir. Eski `alpi` kurulumunu güncel paketin üzerine çalıştırmayın.
 
+## Bitki örtüsü ve doku denetimi
+
+[Ağaç gölgelendiricisi](shaders/tree.wgsl) üst üste gelen dallar için ayrı örnek maskeleri kullanır. Yakın ve uzak ağaçlar aynı temel yaprak tonunu paylaşır. Uzakta yaprak desenleri, kamera açısına göre seçilen atlas karesinden bağımsızdır. Derinlikten hesaplanan kayma yarım pikselin altına düşünce ek derinlik okuması atlanır, bir piksele kadar kademeli olarak geri gelir.
+
+Güncellemeyi ana projeye taşımak için `shaders/tree.wgsl` dosyasını güncelleyip çevre gölgelendiricilerini yeniden hazırlayın. Hazır dünya paketi ve model biçimleri değişmez. [foliage.fst](tools/qa/foliage.fst) ile aynı mevsim ve grafik ayarlarında tarla kenarını, yağmur sonrası çalıları, ters ışığı, yüksek ağaçları ve uzaktaki ormanı karşılaştırabilirsiniz.
+
+Hazır paketin doku boyutlarını, her mip seviyesinin bayt aralığını ve aynı içeriğe sahip katmanları incelemek için aşağıdaki komutu çalıştırın. CSV için yeni bir dosya adı seçin. Rapor paketlenmiş piksel verisini ölçer. GPU belleği ve kare süresi ayrıca ölçülmelidir. Aynı normal haritası birden fazla renk katmanına karşılık gelebilir.
+
+```powershell
+.\.venv\Scripts\python.exe tools/karta/check_textures.py bin/data/wild --csv dokular.csv
+```
+
+İsteğe bağlı [WebGPU testi](tools/qa/foliage.mjs) Node.js 24 ve Dawn ile doğrudan WGSL kodunu çalıştırır. Tek örnekleme ve 4× MSAA için yaprak örtüsünü, aydınlatma değerlerini, atlas sınırlarını ve derinlik okuma koşulunu denetler. Depo kökünde çalıştırın.
+
+```powershell
+npm install --prefix work/foliage --no-save --ignore-scripts webgpu@0.6.2
+Copy-Item tools/qa/foliage.mjs work/foliage/
+node work/foliage/foliage.mjs
+```
+
 ## Değişiklikleri taşıma
 
 İnternetsizken de Git ile kaydedebilirsiniz. Bağlantı geldiğinde geliştirme dalınızı GitHub'a gönderin.
