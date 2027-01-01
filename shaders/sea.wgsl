@@ -143,15 +143,28 @@ fn softSky(d:vec3f,spread:f32) -> vec3f {
   let sea=windSea(p+stream*5.+ocean.yz*3.7,dx,dy,1u);
   let riffle=windSea(p+flow.zw*1.6+sea.yz*.78,dx,dy,2u);
   let windSlope=ocean.yz*.77+sea.yz+riffle.yz;
-  let slope=(windSlope+micro*.76+(r4*.103+r5*.064)*(.17+.77*(1.-resolved))+waves*.56*(1.-resolved))*chop*calm;
+  // At oblique angles the pixel is long along the view, but still
+  // resolves ripples across it. Filter the two axes separately. Keep
+  // phase tied to the same wind rows as the larger waves.
+  let major=max(pixel,.0001);
+  let minor=abs(dx.x*dy.y-dy.x*dx.y)/major;
+  let detail=1.-smoothstep(.18,1.12,minor);
+  var facets=vec2f(0.);
+  if(detail>0.){
+    let ripple=rippleBand(folded,vec2f(.619,.785),vec2f(18.3,47.1),fx,fy,vec2f(-.042,.013)*t);
+    facets=(ripple*.27+capillary*.095)*detail;
+  }
+  let slope=(windSlope+micro*.86+(r4*.103+r5*.064)*(.17+.77*(1.-resolved))
+             +waves*(.82-.48*resolved)+facets)*chop*calm;
   let washCar=washAt(p);
   let n=normalize(vec3f(-big.y-slope.x+washCar.x,1.,-big.z-slope.y+washCar.y));
 
   let V=normalize(frame.eye.xyz-v.wp);
   // From afar only the facets that face the eye are seen; a flat mirror would look like steel.
-  let rough=clamp((.018+.053*air.z)*smoothstep(60.,2600.,dist)*calm,0.,.22);
+  let unresolved=smoothstep(.065,2.8,major);
+  let rough=clamp((.029+.103*air.z)*unresolved*calm,0.,.22);
   let nv=clamp(dot(n,V)+rough,.0,1.);
-  let F=.025+.975*pow(1.-nv,4.5)*(1.-.35*smoothstep(300.,5000.,dist));
+  let F=.0204+.9796*pow(1.-nv,5.)*(1.-.35*smoothstep(300.,5000.,dist));
   var R=reflect(-V,n); R.y=max(abs(R.y)*(1.)+rough*.9,.02); R=normalize(R);
   var sky=softSky(R,.17*min(1.3,.45+air.z)*calm);
   if(dist<1500.&&nv<.62&&frame.opts.z<.5){
@@ -166,9 +179,17 @@ fn softSky(d:vec3f,spread:f32) -> vec3f {
   let day=solar.suncol.xyz*sun*up*.60+solar.skyamb.xyz*.75;
   // The floor of the sea, seen through the bent surface: pale sand combed by the swell, dark ragged meadows of posidonia, ribs and
   // blocks of rock off the capes. What the water takes from white light on the way down and up again is what makes it turquoise.
-  let path=depth*(1.+1./max(.30,V.y));
-  let tint=vec3f(.340,.062,.046); let clear=exp(-path*tint);
-  let seen=p+stream*8.-V.xz/max(V.y,.30)*depth*.62*smoothstep(240.,60.,dist)+n.xz*min(depth,6.)*.55*near;
+  // Snell's law bounds the slant path even when looking along the
+  // waterline. The bottom stays fixed in world space as currents change.
+  let waterN=normalize(mix(vec3f(0.,1.,0.),n,near*.78));
+  let through=refract(-V,waterN,.7502);
+  let metres=max(0.,depth);
+  let down=inverseSqrt(1.-.5628*(1.-up*up));
+  let back=1./max(.48,-through.y);
+  let path=metres*(down+back);
+  let tint=vec3f(.37,.092,.074);
+  let clear=exp(-path*tint);
+  let seen=p+through.xz*back*min(metres,24.);
   let b1=textureSampleGrad(noiseMap,smp,seen/118.,dx/118.,dy/118.); let b2=textureSampleGrad(noiseMap,smp,seen.yx/31.+.37,dx/31.,dy/31.); let b3=textureSampleGrad(noiseMap,smp,seen/6.7,dx/6.7,dy/6.7);
   let grown=b1.x*.50+b2.x*.30+b3.y*.20;
   // The deeper it lies, the softer the water draws its edge.
@@ -179,18 +200,21 @@ fn softSky(d:vec3f,spread:f32) -> vec3f {
   floor_=mix(floor_,vec3f(.21,.185,.135)*(.55+.9*b3.z),reefs);
   floor_=mix(floor_,vec3f(.040,.056,.028)*(.6+.9*b3.w),meadow*.94);
   // Waves are lenses: a net of light runs over the bottom and blurs with depth.
-  let lens=smoothstep(130.,25.,dist)*smoothstep(11.,1.,depth);
+  let lens=(1.-smoothstep(36.,164.,dist))*(1.-smoothstep(1.,10.,metres))
+           *(1.-smoothstep(.035,.24,pixel));
   if(lens>.01){
     let k1=textureSampleGrad(noiseMap,smp,seen/3.1+vec2f(t*.040,t*.021)+r2*.16,dx/3.1,dy/3.1).x; let k2=textureSampleGrad(noiseMap,smp,seen.yx/2.3-vec2f(t*.031,-t*.036)+r2*.12,dx/2.3,dy/2.3).y;
     let net=pow(clamp(1.-abs(k1-.5)*5.5,0.,1.),2.)+pow(clamp(1.-abs(k2-.5)*5.5,0.,1.),2.); floor_*=1.+(net*1.05-.38)*lens*sun*up;
   }
-  let shelf=smoothstep(34.,3.,depth);
-  var body=mix(vec3f(.004,.032,.082),vec3f(.007,.085,.108),shelf);
+  // Blue in deep water, green over the limestone shelf. The transition
+  // follows optical thickness, including the slant of the refracted ray.
+  let shelf=exp(-path*.037);
+  var body=mix(vec3f(.0018,.018,.043),vec3f(.003,.129,.122),shelf);
   body*=vec3f(.94,1.,1.)+vec3f(.14,.20,.10)*flow.x+vec3f(.04,.13,.11)*flow.w;
   // A wave lit from behind glows green in its thin crest.
   body+=vec3f(.010,.085,.066)*clamp(big.x*2.6+.74*ocean.x+sea.x*2.5,0.,1.)*pow(clamp(dot(-V,normalize(solar.sun.xyz*vec3f(1.,.2,1.)))*.5+.5,0.,1.),3.)*air.y*.6;
   let shown=1.-exp(-path*.40);                                   // in a hand's depth the ground itself is still seen, and stones that stand in the water
-  var c=body*day*(1.-clear.g)*1.15+floor_*day*exp(-(path)*tint)*.74/max(shown,.35)*shown;
+  var c=body*day*(1.-clear)+floor_*day*clear*.61*min(1.,shown/.35);
   // Breaking waves propagate along bathymetric contours. Use the depth
   // gradient to convert vertical depth to horizontal metres on steep shores.
   let dry=max(0.,-bed);
@@ -220,10 +244,12 @@ fn softSky(d:vec3f,spread:f32) -> vec3f {
   let horses=max(cap*.68,crests*(.71+.48*gust))*(.23+.71*gale)*smoothstep(1.,6.,depth)*(.29+.47*bubble+.24*web);
   let foam=clamp(edge*clamp(air.w,.78,1.26)+horses+washCar.z,0.,.97)*(1.-smoothstep(2750.,6900.,dist));
 
-  let H=normalize(solar.sun.xyz+V);
-  // The glitter path: sharp sparks close by, a broad sheet towards the sun.
-  let sharp=mix(760.,68.,smoothstep(20.,1800.,dist))/(.74+.29*chop); let glint=pow(clamp(dot(n,H),0.,1.),sharp)*mix(15.,2.8,smoothstep(20.,1600.,dist))*sun;
-  c=mix(c,sky,F)+solar.suncol.xyz*glint*(F*5.+.02);
+  // The unresolved slope distribution widens the sun path while
+  // preserving its integrated energy. Resolve the small glints up close.
+  let H=normalize(solar.sun.xyz+V+vec3f(0.,.000001,0.));
+  let sunWidth=clamp(.043+.036*chop+unresolved*(.042+.094*chop)*calm,.052,.29);
+  let glint=sunFacet(n,V,H,sunWidth,vec3f(.0204));
+  c=mix(c,sky,F)+solar.suncol.xyz*sun*glint*up;
   c+=localLight(v.wp,n)*.05;
   c=mix(c,vec3f(.84,.9,.93)*(solar.suncol.xyz*sun*up*.77+solar.skyamb.xyz*1.08),foam);
   // Resolve the waterline against the nearby hulls. Disturb the reflected
