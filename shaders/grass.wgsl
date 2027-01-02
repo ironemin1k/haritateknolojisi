@@ -33,7 +33,8 @@ fn blade(i:u32,vertex:u32,number:u32,segments:u32,spread:f32,wide:f32) -> V {
   let rolled=printAt(root,1.); let flat_=clamp(max(rolled.z,rolled.y)*1.15,0.,1.); let mire=mireAt(root).x;
   // Two storeys: a dense foot of short broad leaves, and above it the thin stalks that alone made a meadow look combed.
   let stalk=smoothstep(.60,.66,h1(seat+5.9)*.55+h1(f+6.3)*.45);
-  let height=.30*tall*mix(.46+.34*h1(f+11.3),.80+.62*h1(f+11.3),stalk)*(1.-.80*flat_)*smoothstep(.20,.09,mire+(h1(f+4.4)-.5)*.10);
+  let sod_=sod(root,.12);
+  let height=.30*tall*(.66+.68*sod_.z)*mix(.46+.34*h1(f+11.3),.80+.62*h1(f+11.3),stalk)*(1.-.80*flat_)*smoothstep(.20,.09,mire+(h1(f+4.4)-.5)*.10);
   // quads up the blade, one triangle at the tip
   let side=select(f32(q&1u)*2.-1.,0.,q==segments*2u);
   let t=f32(q/2u)/f32(segments);
@@ -106,6 +107,7 @@ fn blade(i:u32,vertex:u32,number:u32,segments:u32,spread:f32,wide:f32) -> V {
     v.c=mix(vec3f(.15,.17,.10),mix(vec3f(.17,.18,.12),vec3f(.24,.13,.52),bloom),smoothstep(.35,.7,t))*(.75+.5*h1(f+13.)); return v;
   }
   let grey=dot(c,vec3f(.3,.59,.11));
+  c=sodTint(c,vec3f(sod_.xy,.5));
   c=sward(mix(vec3f(grey)*vec3f(1.05,1.,.82),c,.70)*mix(vec3f(.80,.96,.78),vec3f(1.10,1.02,.90),stalk),ground);
   let bladeTone=mix(vec3f(.84,1.,.84),vec3f(1.10,1.02,.95),h1(seat+7.4))*(.78+.44*h1(seat+3.9));
   v.c=c*mix(vec3f(1.),bladeTone,fine)*(.82+.36*h1(f+13.))*mix(.80-.22*fine,1.10+.14*fine,t);

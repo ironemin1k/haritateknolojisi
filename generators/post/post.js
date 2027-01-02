@@ -314,9 +314,6 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   // Keep chroma through mid-tones. Softly compress it as individual
   // channels approach the sensor shoulder instead of clipping to yellow.
   col = mix(vec3f(l), col, 1.0-.22*smoothstep(.61,.98,l));
-  // No lens sees a summer sky as poster paint: pure blue pales, and the more so the brighter it is.
-  let azure = clamp((col.b - max(col.r, col.g)) / max(col.b, 1e-3), 0.0, 1.0);
-  col = mix(col, col.b * vec3f(0.36, 0.60, 0.97) + vec3f(0.0, 0.006, 0.012), 0.60 * smoothstep(0.10, 0.62, azure) * smoothstep(0.02, 0.16, l));
   col *= mix(vec3f(0.965, 0.998, 1.04), vec3f(1.022, 1.0, 0.968), smoothstep(0.04, 0.5, l));
   col = clamp(col, vec3f(0.0), vec3f(1.0));
   var srgb = select(1.055 * pow(col, vec3f(1.0 / 2.4)) - 0.055, col * 12.92, col <= vec3f(0.0031308));

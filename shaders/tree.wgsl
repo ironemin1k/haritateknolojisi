@@ -79,7 +79,7 @@ fn tone(k:Known) -> vec3f {
 fn leafTint(k:Known,shoot:f32) -> vec3f {
   let pigment=fract(f32(k.r.shade)*.56984+k.r.yaw*.75488)-.5;
   let hue=pigment*.66+shoot;
-  return tone(k)*vec3f(.98+.24*hue,1.+.05*hue,1.-.20*hue);
+  return tone(k)*vec3f(.99+.40*hue,1.+.07*hue,1.-.30*hue);
 }
 fn hash12(p:vec2f) -> f32 {return fract(52.9829189*fract(dot(p,vec2f(.06711056,.00583715))));}
 /** Levels of detail trade places sample by sample: together they always fill the pixel once. */
@@ -91,25 +91,34 @@ fn trade(pos:vec2f,fade:u32) -> u32 {
     if((hash12(floor(pos)+frame.grain.z)<f)==((fade&256u)!=0u)){discard;}
     return 1u;
   }
-  let m=(1u<<u32(clamp(floor(f*4.+hash12(floor(pos))),0.,4.)))-1u;
+  // Two dice to a pixel: one alone draws the crown in the dots of newsprint while it changes.
+  let m=(1u<<u32(clamp(floor(f*4.+fract(hash12(floor(pos))+hash12(floor(pos.yx*.5)+7.)*3.7)),0.,4.)))-1u;
   let mask=select(m,~m&15u,(fade&256u)!=0u);
   if(mask==0u){discard;}
   return mask;
 }
-/** Twigs right before the lens step aside, in the depth pass as in the picture. */
-fn atLens(wp:vec3f,pos:vec2f) -> bool {
+/** Twigs right before the lens step aside, in the depth pass as in the picture: how much of one is left. */
+fn lensCover(wp:vec3f) -> f32 {
   let p=wp-frame.eye.xyz;
   let range2=dot(p,p);
-  if(range2>196.){return false;}
+  if(range2>196.){return 1.;}
   let ray=frame.car.xyz-frame.eye.xyz;
   let extent=dot(ray,ray);
   let t=clamp(dot(p,ray)/max(.01,extent),0.,1.);
   let offset=p-t*ray;
-  var cover=smoothstep(.72,5.29,range2);
+  var cover=smoothstep(.80,2.60,range2);
   if(extent>4. && extent<196. && frame.opts.z<.5 && frame.dir.w<.5){
     cover=min(cover,smoothstep(.34,1.8,dot(offset,offset)));
   }
-  return hash12(floor(pos)+3.)>cover;
+  return cover;
+}
+fn atLens(wp:vec3f,pos:vec2f) -> bool {return hash12(floor(pos)+3.)>lensCover(wp);}
+/** The same in samples of a pixel: whole pixels taken out stand in the picture like the dots of newsprint. */
+fn lensShare(wp:vec3f,pos:vec2f) -> u32 {
+  let c=lensCover(wp); if(c>.996){return 15u;}
+  if(frame.grain.w<2.){return select(0u,1u,c>hash12(floor(pos)+3.+frame.grain.z));}
+  let m=(1u<<u32(clamp(floor(c*4.+fract(hash12(floor(pos)+31.)*7.31+hash12(floor(pos.yx)*1.37))),0.,4.)))-1u; let r=u32(hash12(floor(pos.yx)+11.)*4.)&3u;
+  return ((m<<r)|(m>>(4u-r)))&15u;
 }
 fn coverage(alpha:f32,pos:vec2f) -> u32 {
   if(frame.grain.w<2.){return select(0u,1u,alpha>hash12(floor(pos)+vec2f(17.,5.)+frame.grain.z));}
@@ -326,14 +335,14 @@ fn foliage(colour:vec3f,n:vec3f,wp:vec3f,ao:f32,soft:f32,sky:f32) -> vec3f {
   // A leaf passes on about as much light as it throws back, yellower, and most of it straight on.
   let through=pow(clamp(dot(V,-L)*.5+.5,0.,1.),5.)*1.15+.13;
   let glow=albedo*vec3f(1.30,1.26,.50)*through*clamp(.66-ndl*.42,0.,1.)*.80;
-  let shade=mix(.24,1.,smoothstep(.22,.78,ao));
+  let shade=mix(.30,1.,smoothstep(.20,.74,ao));
   let H=normalize(L+V);
   let shine=pow(clamp(dot(n,H),0.,1.),18.+40.*wet)*(.045+.12*wet);
   var c=solar.suncol.xyz*sun*(albedo*front*.98+glow+shine)*shade;
   // The dark-adapted eye keeps the dark pines apart from the sky behind them.
   c+=albedo*skyLight(n,ao)*1.30*(1.+1.17*solar.phase.x);
   // Deep in a crown light goes from leaf to leaf and turns green on the way.
-  c+=albedo*vec3f(.62,1.,.34)*(solar.skyamb.xyz*.17+solar.suncol.xyz*fract(sky)*.020)*(.4+.6*ao);
+  c+=albedo*vec3f(.62,1.,.34)*(solar.skyamb.xyz*.25+solar.suncol.xyz*fract(sky)*.044)*(.45+.55*ao);
   c+=albedo*localLight(wp,n);
   return c;
 }
@@ -432,9 +441,9 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
 @fragment fn fs(v:V,@builtin(front_facing) facing:bool) -> Lit {
   if(severed(v)){discard;}
   home=v.home;
-  let share=trade(v.pos.xy,v.info.z);
+  var share=trade(v.pos.xy,v.info.z);
   let layer=v.info.x;
-  if(layer<128u && atLens(v.wp,v.pos.xy)){discard;}
+  if(layer<128u){share&=lensShare(v.wp,v.pos.xy); if(share==0u){discard;}}
   var n=normalize(v.n);
   let dx=dpdx(v.wp); let dy=dpdy(v.wp); let ux=dpdx(v.uv)*frame.grain.y; let uy=dpdy(v.uv)*frame.grain.y;
   let det=ux.x*uy.y-uy.x*ux.y;
@@ -470,7 +479,11 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
     // Grain alone makes a carpet of a crown. Boughs are lighter and darker by the armful, old leaves and young.
     let armful=textureSampleLevel(noiseMap,smp,(v.rest.xz+v.rest.y*vec2f(.43,-.31))/5.3+v.root.xz*.071,2.).xy;
     var albedo=leafYear(max(mix(mean,c.rgb,1.45),c.rgb*.35)*clamp(1.-.55*g,.45,1.5)*(.62+.76*smoothstep(.30,.70,armful.x)),v.tint.xyz*mix(vec3f(.90,1.,1.06),vec3f(1.12,1.02,.80),smoothstep(.35,.65,armful.y)),v.year);
-    if(v.year.w<-.5){albedo=seasonal(albedo,v.wp.y);}
+    if(v.year.w<-.5){
+      albedo=seasonal(albedo,v.wp.y);
+      // A petal throws back two thirds of the light at most, and a yellow one hardly any blue: otherwise the whole flower burns out to white.
+      let gold=smoothstep(.06,.30,min(albedo.r,albedo.g)-albedo.b)*smoothstep(.12,.40,albedo.g); albedo*=mix(vec3f(1.),vec3f(.98,.84,.30),gold); albedo*=.86/(1.+.85*dot(albedo,vec3f(.3,.59,.11)));
+    }
     var snow=0.;
     if(whiteAt(v.wp.y)>0.){
       let level=abs(flatN.y);
@@ -710,9 +723,9 @@ fn crownAt(v:I) -> Crown {
   let deep=smoothstep(.30,.80,k.n.w);
   // Shade is what is darker than the same crown on the whole, not what has dark leaves: a lentisk or a holm oak is no hole in the picture.
   let whole=textureSampleLevel(crownMap,edgeSmp,(v.f0.xy+.5)/FR,i32(v.info.x+.5),6.).rgb;
-  let ao=clamp(dot(k.c.rgb,vec3f(1.))/max(dot(whole,vec3f(1.)),.03)*.62,.34,1.)*mix(.50,1.,deep);
+  let ao=clamp(dot(k.c.rgb,vec3f(1.))/max(dot(whole,vec3f(1.)),.03)*.66,.42,1.)*mix(.60,1.,deep);
   let armful=textureSampleLevel(noiseMap,smp,q/5.3+v.info.z,2.).x;
-  let raw=k.c.rgb*mix(1.,1.75,deep)*clamp(1.-.60*g,.45,1.5)*(.66+.68*smoothstep(.30,.70,armful));
+  let raw=k.c.rgb*mix(1.10,1.90,deep)*clamp(1.-.60*g,.45,1.5)*(.66+.68*smoothstep(.30,.70,armful));
   // Light falls through a crown without leaves.
   let open=mix(ao,1.,.65*bare);
   var albedo=leafYear(raw,v.tint.xyz,vec4f(v.year.xyz,min(1.,v.turned.x*(.62+.9*abs(g+.3)))));

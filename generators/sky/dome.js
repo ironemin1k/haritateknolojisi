@@ -138,7 +138,7 @@ fn skyFrag(wp: vec3f, cam: vec3f, dome: texture_2d<f32>, s: sampler, volume: tex
   let d = normalize(wp - cam);
   let ray=cloudRay(d);
   let c = domeSoft(domeUV(ray), dome, s);
-  let sky = vec4f(atmos(d) * (1.0 - c.a) + cloudColor(c.rgb), c.a);
+  let sky = vec4f(atmos(d) * (1.0 - c.a) + cloudLit(c,d), c.a);
   // Shade the baked cumulus with the *current* sun elevation. A thin
   // backlit fringe runs on the sunward edge of the moving cloud deck.
   let noon=smoothstep(.19,.77,SUN.y);
@@ -146,8 +146,6 @@ fn skyFrag(wp: vec3f, cam: vec3f, dome: texture_2d<f32>, s: sampler, volume: tex
   let rim=pow(clamp(dot(SUN,d),0.,1.),8.);
   let fringe=4.*c.a*(1.-c.a)*smoothstep(.017,.15,d.y);
   var col=sky.rgb+vec3f(1.,.59,.31)*dusk*rim*fringe*.24;
-  col=mix(col,col*vec3f(1.09,.923,.836),dusk*c.a*.41);
-  col=mix(col,atmos(d),.16*(1.-smoothstep(.032,.24,d.y))*c.a);
   let mu = dot(d, SUN);
   // High cirrus behind the cumulus. Shear across the prevailing wind
   // separates the filaments, including in the clear sliver over the sea.

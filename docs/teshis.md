@@ -8,10 +8,11 @@ Altı sabit kare (`tools/qa/rig/scenes.json` içindeki yol, koru, sahil, yamac, 
 | 2 | **Zemin malzemesi** | Taranmış yüzeyler, yüksekliğe göre birbirine karışıyor | Kireçtaşı neredeyse beyazdı. Kaya, toprak ve ot sınırları gürültü desenine benziyordu | Kaya artık iki gerçek karst yamacının kendi çizgisi boyunca çıkıyor ve gerçekten kabarıyor ([tlo.py](../tools/karta/tlo.py), `bonesAt`) |
 | 3 | **Bitkiler** | Yoğun, çok katlı, içi karanlık taçlar | Taçlarda derinlik yoktu, yakın çalılar kara lekeydi, çim seyrek çubuklardı | Her yaprak demetinin kendi ağacından aldığı gölge hesaplandı ([krosnje.py](../tools/karta/krosnje.py)), çalı ağları uzun süre korunuyor, yol kenarına üçüncü bir çim katı geldi |
 | 4 | **Işık** | Lumen ile yansıyan ışık | Gölge düz griydi, yerden ve kayadan dönen ışık yoktu, film eğrisi siyahları kaldırıyordu | Her yüzey, durduğu zeminin güneşte yansıttığı rengi alıyor (`settle`, `skyLight`), temas gölgesi 130 metreye kadar uzandı, yeni film eğrisi |
-| 5 | **Asfalt** | (örnekte yol yok) | Hesaplanmış düz gri | Taranmış eski asfaltın taneleri, çatlakları ve kabartısı |
-| 6 | **Uzaklık ve gökyüzü** | Sis kartları ve katman katman uzaklık | Aşırı doygun mavi | Gökyüzü mavisi yumuşatıldı. Uzaklık katmanları henüz ele alınmadı |
+| 5 | **Asfalt** | (örnekte yol yok) | Hesaplanmış düz gri, baştan sona aynı | Taranmış eski asfaltın taneleri ve kabartısı, her seksen metrede başka yaş, lastik izi, yağ şeridi, zift dolgusu, yama (`laid`, `poured`, `asphalt`) |
+| 6 | **Uzaklık ve gökyüzü** | Sis kartları ve katman katman uzaklık | Uzak dağlar yakın tepeler kadar koyuydu, uzaklaştıkça solmak yerine maviye boyanıyordu. Bulutlar günün her saatinde aynı akşam güneşinden aydınlanıyordu | Ovaya ve kıyıya çöken, sırtlara doğru incelen yaz pusu (`airDepth`), yukarıda koyu ufukta ak gökyüzü (`atmos`), o saatin güneşinden ışık alan bulutlar (`cloudLit`) |
+| 7 | **Çayırın uzağı** | Otlar uzakta da öbek öbek | Yirmi metre ötede tek renk, kaya ile otun sınırı ağın üçgenlerini gösteriyordu | Saman, taze ot ve yüksek öbekler birbirine karışıyor, aynı hesabı hem zemin hem otlar kullanıyor (`sod`). Kaya ile ot arasındaki sınır pürüzlü |
 
-Resim aracının kendi eksikleri oyunun suçu değildir: araçta deniz yüzeyi, kayıtlı bulut kubbesi, arabalar ve insanlar yoktur.
+Resim aracının kendi eksikleri oyunun suçu değildir: araçta deniz yüzeyi, arabalar ve insanlar yoktur. İlk turun resimlerinde gökyüzü de aracın kendi yapıştırmasıydı ve oyundakinden yavandı. Araç artık oyunun bulut kubbesini kendi kaynağından üretip kullanıyor ([dome.mjs](../tools/qa/rig/dome.mjs)). Bu yüzden eski ve yeni kareler yalnızca aynı araçla çizildiğinde karşılaştırılabilir.
 
 ## Hâlâ zayıf olanlar
 
@@ -19,7 +20,9 @@ Resim aracının kendi eksikleri oyunun suçu değildir: araçta deniz yüzeyi, 
 - **Nanite yok.** Bir kaya parçası 12 bin üçgen. Burnunuzu dayadığınızda Electric Dreams'teki ayrıntıyı vermez.
 - **Işık gerçek zamanlı ışın izleme değil.** Yansıyan ışık, zeminin ortalama renginden geliyor. Duvardan duvara renk geçişi yalnızca ekrandaki kısa mesafede var.
 - **Uzak ağaçlar resim.** 50 pikselin altındaki ağaçlar eski fotoğraf yöntemiyle çiziliyor ve biraz bulanık.
-- **Çayırın uzağı** hâlâ düz bir renge dönüyor.
+- **Ağaca çok yaklaşınca** dallar kamera önünde çözülüyor. Nokta deseni azaldı, bütünüyle gitmedi.
+- **Asfalt yamaları** köşeli. Gerçek yolda da öyledir ama üst üste geldiklerinde hesaplandıkları belli oluyor.
+- **Bulutlar tek bir kubbe.** Işıkları artık doğru ama biçimleri gün boyu aynı.
 
 ## Tahmini yük
 
@@ -32,7 +35,8 @@ Buradan oyun derlenemedi ve kare hızı ölçülemedi. Aşağıdakiler 1440p'de 
 | Yakın çim katı, sıklaşan uzak çim | 0,4 – 0,8 ms |
 | Çalı ve ağaç ağlarının daha uzun kalması | 0,3 – 0,7 ms |
 | Yansıyan ışık, temas gölgesi, asfalt | 0,2 – 0,4 ms |
-| **Toplam** | **1,5 – 3 ms** |
+| İkinci tur: asfalt geçmişi, çayır öbekleri, hava ve bulut ışığı | 0,2 – 0,5 ms |
+| **Toplam** | **1,7 – 3,5 ms** |
 | Ekran kartı belleği | yaklaşık 115 MB |
 
 Ağır gelirse sırayla şunları kısın: `wild_woods.cpp` içindeki `d.layers[10]` menzili (19 m), `cull.wgsl` içindeki `small` çarpanları, `usjek.py` içindeki yamaç aralığı (19 m).

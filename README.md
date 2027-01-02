@@ -120,15 +120,17 @@ Komut hazır dünyaya yalnızca `sastav.bin` ve `sastav.json` ekler ve sonucu de
 | Moloz kırıntısı, dal parçaları, eğrelti ve otlar | 8. ve 9. katman, [scatter.wgsl](shaders/scatter.wgsl) ve [wild_woods.cpp](src/wild_woods.cpp) |
 | İki katlı çim | [grass.wgsl](shaders/grass.wgsl) |
 
-**Ana projeye aktarım** için `shaders` klasörünü, `generators/post` klasörünü, `sky.wgsl` ile `generators/sky/lib.js` dosyalarını ve `src` içindeki `wild_parts.h`, `wild_woods.cpp`, `wild_land.cpp`, `wild_survey.cpp`, `relief.cpp` dosyalarını **birlikte** taşıyın. `bin/data/wild` içinden `plants`, `scans` ve `sastav` çiftlerini de alın. Gölgelendiriciler 19 numaralı doku bağlantısını, yirmi katmanlı zemini ve on birinci serpinti katmanını bekler, eski C++ koduyla veya eski paketlerle çalışmaz.
+**Ana projeye aktarım** için `shaders` klasörünü, `generators/post` klasörünü, `sky.wgsl` ile `generators/sky/lib.js` dosyalarını ve `src` içindeki `wild_parts.h`, `wild_woods.cpp`, `wild_land.cpp`, `wild_survey.cpp`, `relief.cpp` dosyalarını **birlikte** taşıyın. Gökyüzü ve bulut ışığı oyunun kayıtlı sahnesinde de durduğu için `generators/sky` klasörünü ve `tools/atmosphere.py` dosyasını da alın, sonra ana projede bir kez `python tools/atmosphere.py --sky-only` çalıştırın. Komut `bin/data/scene.json` içindeki gölgelendiricileri yeniler. Önce bu dosyanın bir kopyasını saklayın. Bu adım atlanırsa deniz ve yol yeni, gökyüzü eski ışıkla çizilir. `bin/data/wild` içinden `plants`, `scans` ve `sastav` çiftlerini de alın. Gölgelendiriciler 19 numaralı doku bağlantısını, yirmi katmanlı zemini ve on birinci serpinti katmanını bekler, eski C++ koduyla veya eski paketlerle çalışmaz.
 
 ### Oyunsuz görüntü
 
-[render.mjs](tools/qa/rig/render.mjs) dünyayı oyunun gölgelendiricileriyle çizer. Ağaç, çim, serpinti, gölgeler, temas gölgesi ve film eğrisi dahildir. Deniz yüzeyi, kayıtlı bulutlar, araçlar ve insanlar yoktur. Node.js 22 ve en az 8 GB boş bellek gerekir. Sahneler [scenes.json](tools/qa/rig/scenes.json) içindedir.
+[render.mjs](tools/qa/rig/render.mjs) dünyayı oyunun gölgelendiricileriyle çizer. Ağaç, çim, serpinti, gölgeler, temas gölgesi, film eğrisi ve oyunun kendi bulutları dahildir. Deniz yüzeyi, araçlar ve insanlar yoktur. Bulut kubbesi ilk çalıştırmada bir kez üretilir ve `work` içinde kalır. Node.js 22 ve en az 8 GB boş bellek gerekir. Sahneler [scenes.json](tools/qa/rig/scenes.json) içindedir.
 
 ```powershell
 npm install --prefix tools/qa/rig
 node tools/qa/rig/render.mjs work/rig yamac yol
+# Aynı kare günün başka bir saatinde
+node tools/qa/rig/render.mjs work/rig sahil@19.3
 # Başka bir sürümün gölgelendiricileriyle aynı kare
 node tools/qa/rig/render.mjs work/rig-eski --kok ..\eski-surum yamac yol
 # Ham ışığı sakla, film eğrisini değiştirdikten sonra saniyeler içinde yeniden banyo et

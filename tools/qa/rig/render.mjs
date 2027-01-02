@@ -1,9 +1,10 @@
 // Draw the world of bin/data/wild with the shaders of the game, without the game.
 // Ground with its relief, woods, grass and everything scattered, houses, near and regional shadows, and the
-// passes of generators/post (film.mjs). Missing here: sea, clouds of the recorded dome, cars, people and roots.
+// passes of generators/post (film.mjs). The sky is the game's own (dome.mjs). Missing here: the sea, cars, people and roots.
 //   node tools/qa/rig/render.mjs OUT [--kok DIR] [--dunya DIR] [--boy 1280x720] [scene ...]
 // --ham DIR keeps the raw light of every picture for film.mjs. --sure 1 tells what each part of a picture takes.
 // --olc FILE draws nothing: it asks raised() of relief.wgsl for 4096 places round the eye of each scene (see check_relief.py).
+// A scene with an hour behind it, like sahil@18.8, is drawn in the light of that hour.
 // --sastav 0 leaves out the composed stands of tools/karta/sastav.py.
 // --kok takes shaders/, src/ and generators/ from another checkout. --dunya takes single parts (woods, plants ...) from elsewhere.
 import { create, globals } from 'webgpu'
@@ -11,6 +12,7 @@ import { readFileSync, openSync, readSync, writeFileSync, mkdirSync, existsSync 
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { film, png } from './film.mjs'
+import { sky as skyOf } from './dome.mjs'
 Object.assign(globalThis, globals)
 
 const HOME = join(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -163,15 +165,15 @@ const P = {
   site: pipeline(siteCode, { extra: [siteTex], vs: 'vsSite', fs: 'fsSite', buffers: siteLayout(sa) }),
   siteDepth: pipeline(siteDepthCode, { vs: 'vsDepth', fs: 'fsSolid', buffers: siteLayout([sa[0], sa[1], sa[3]]), shadow: true, base: depthLayout })
 }
-// Plain sky and a sheet of sea, so that the horizon is no hole. Broken cumulus stands in for the painted dome.
-P.sky = pipeline(device.createShaderModule({ code: file('bin/data/wild/sky.wgsl') + file('shaders/frame.wgsl') + `
-struct Lens{r:vec4f,u:vec4f,f:vec4f}; @group(1) @binding(0) var<uniform> lens:Lens;
+// The sky of the game and a plain sheet of sea, so that the horizon is no hole.
+const heaven = await skyOf(device, file, join(HOME, 'work')), skyLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: V, buffer: { type: 'uniform' } }, { binding: 1, visibility: F, texture: {} }, { binding: 2, visibility: F, sampler: {} }, { binding: 3, visibility: F, texture: { viewDimension: '3d' } }, { binding: 4, visibility: F, sampler: {} }, { binding: 5, visibility: F, texture: {} }] }); say('sky')
+P.sky = pipeline(device.createShaderModule({ code: file('bin/data/wild/sky.wgsl') + file('shaders/frame.wgsl') + heaven.code + `
+struct Lens{r:vec4f,u:vec4f,f:vec4f}; @group(1) @binding(0) var<uniform> lens:Lens; @group(1) @binding(1) var dome:texture_2d<f32>; @group(1) @binding(2) var around:sampler; @group(1) @binding(3) var volume:texture_3d<f32>; @group(1) @binding(4) var tile:sampler; @group(1) @binding(5) var bank:texture_2d<f32>;
 struct O{@builtin(position) pos:vec4f,@location(0) d:vec3f};
 @vertex fn vs(@builtin(vertex_index) i:u32)->O{let p=vec2f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.);return O(vec4f(p,0.,1.),lens.f.xyz+lens.r.xyz*p.x+lens.u.xyz*p.y);}
 @fragment fn fs(o:O)->@location(0) vec4f{let d=normalize(o.d);
   if(d.y<-.001&&frame.eye.y/-d.y<9e4){let w=frame.eye.xyz+d*(frame.eye.y/-d.y);return vec4f(aerial(mix(vec3f(.006,.045,.085)*(solar.suncol.xyz*.5+solar.skyamb.xyz),atmos(reflect(d,vec3f(0.,1.,0.))),.02+.9*pow(1.+d.y,5.)),frame.eye.xyz,w),2.+log(distance(w,frame.eye.xyz)));}
-  var c=atmos(d); if(d.y>.01){let q=d.xz/(d.y+.12)*.55+vec2f(.3,.1); let n=textureSampleLevel(noiseMap,smp,q*.21,0.).x*.55+textureSampleLevel(noiseMap,smp,q*.53,0.).y*.3+textureSampleLevel(noiseMap,smp,q*1.7,0.).z*.15;
-    let k=smoothstep(.50,.66,n)*smoothstep(.02,.16,d.y); c=mix(c,(solar.skyamb.xyz*.9+solar.suncol.xyz*.17)*(1.15-.55*smoothstep(.55,.78,n)),k*.8);} return vec4f(c,1.);}` }), { extra: [own([['uniform', V]])], equal: true })
+  return vec4f(skyFrag(frame.eye.xyz+d,frame.eye.xyz,dome,around,volume,tile,bank,around).rgb,1.);}` }), { extra: [skyLayout], equal: true })
 const cullPipe = device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [depthLayout, cullLayout] }), compute: { module: shader('sky', 'frame', 'light', 'plants', 'plantlight', 'cull'), entryPoint: 'main' } })
 const strewCode = shader('sky', 'frame', 'light', 'road', 'relief', 'plants', 'plantlight', 'scatter'), strewPL = device.createPipelineLayout({ bindGroupLayouts: [depthLayout, strewLayout] })
 const strewPipe = device.createComputePipeline({ layout: strewPL, compute: { module: strewCode, entryPoint: 'main' } }), closePipe = device.createComputePipeline({ layout: strewPL, compute: { module: strewCode, entryPoint: 'close' } })
@@ -290,7 +292,7 @@ function select(id, mode, eye, planes, limit, ppr) {
 // ---- light of Daylight::update, live, in summer unless the scene names another season
 const YEAR = { ilkbahar: [[1, 0, .1, 0], 1380, .95, .46], yaz: [[0, 0, 0, 0], 2600, .1, 1], sonbahar: [[0, 1, .16, .22], 1860, .3, .34], kis: [[0, .5, .97, .9], 480, 1.4, .04] }
 let solarData
-function light(s) {
+function light(s, eye) {
   const h = s.hour, rain = s.rain ?? 0, arc = (h - 13) * Math.PI / 14, hgt = Math.cos(arc), dark = smooth(.16, -.14, hgt), day = smooth(.31, .83, hgt), year = YEAR[s.season ?? 'yaz']
   const fog = Math.max(.48 * rain, .52 * smooth(3.7, 6.1, h) * smooth(9.4, 6.3, h)), haze = Math.max(day, dark, smooth(.307, 0, hgt) * .72, fog), rise = .262 * Math.max(.014, hgt) / Math.cos(.4 * Math.PI)
   const sun = unit([-.875 * Math.sin(arc) / Math.sin(.4 * Math.PI), rise > .262 ? mix(.262, rise, year[3]) : rise, .408]), col = (a, b, c) => a.map((v, i) => mix(mix(v, b[i], day), c[i], dark)), lerp = (a, b, k) => a.map((v, i) => mix(v, b[i] * (1 - .9 * dark), k))
@@ -299,21 +301,22 @@ function light(s) {
   hor = hor.map((v, i) => mix(v, [.51, .59, .64][i], fog)); if (rain) { zen = lerp(zen, [.095, .127, .169], rain); hor = lerp(hor, [.33, .395, .46], rain); amb = lerp(amb, [.31, .379, .465], rain); gnd = lerp(gnd, [.17, .19, .22], rain) }
   const f = new Float32Array(812), put = (at, ...v) => f.set(v.flat(), at); put(0, sun, h); put(4, suncol); put(8, zen, rain); put(12, hor); put(16, glow); put(20, amb); put(24, gnd); put(28, dark, haze, fog, 0); put(32, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1e5, 1e5, 1e5, 1)
   put(96, rain, s.wet ?? rain, 20, 0); put(100, 0, 0, 0, 1); put(784, 0, 0, -1e6, -1e6 + 1); put(788, year[0]); put(792, year[1], 24, 4000, 0); put(796, .76, .65, 20, 40); put(800, 1, 0, 0, 0); put(804, .8, .8, .8, .6, .8, .8, .8, .6)
+  if (eye) put(44, -eye[0], -eye[1] - 60, -eye[2], 1)   // the clouds are seen from the car, which hangs out of sight over the eye
   solarData = f; q.writeBuffer(solar, 0, f); return { sun, year, dark, low: smooth(.5, .12, sun[1]) }
 }
 
 // ---- targets and the film
 const target = (format, count = 1, usage = TU.TEXTURE_BINDING, w = W, h = H) => device.createTexture({ size: [w, h], format, sampleCount: count, usage: TU.RENDER_ATTACHMENT | usage })
 const ms = target('rgba16float', 4), msz = target('depth32float', 4), hdr = target('rgba16float', 1, TU.TEXTURE_BINDING | TU.COPY_SRC), sink = { near: target('rgba8unorm', 1, 0, NEAR, NEAR) }
-const develop = film(device, file, W, H), lensBuffer = buffer(48, BU.UNIFORM), lensGroup = device.createBindGroup({ layout: P.sky.it.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: lensBuffer } }] })
+const develop = film(device, file, W, H), lensBuffer = buffer(48, BU.UNIFORM), lensGroup = device.createBindGroup({ layout: skyLayout, entries: [{ buffer: lensBuffer }, ...heaven.entries].map((resource, binding) => ({ binding, resource })) })
 
 for (const name of wanted) {
-  const s = SCENES[name]; if (!s) throw Error('no scene ' + name)
+  const [known, hour] = name.split('@'), s = SCENES[known] && { ...SCENES[known], ...(hour ? { hour: Number(hour) } : {}) }; if (!s) throw Error('no scene ' + name)
   let [ex, ey, ez, tx, ty, tz, fov] = s.lens
   // Heights below 50 m count from the ground where the scene says so.
   if (s.above) { ey += height(ex, ez); ty += height(tx, tz) }
   if (PROBE) ey = height(ex, ez) + 1.5     // the ground beside a wheel, whatever the scene looks at
-  const eye = [ex, ey, ez], f = unit(sub([tx, ty, tz], eye)), { sun, year, low, dark } = light(s), th = Math.tan(fov * Math.PI / 360), as = W / H, n = .12, z = 60000
+  const eye = [ex, ey, ez], f = unit(sub([tx, ty, tz], eye)), { sun, year, low, dark } = light(s, eye), th = Math.tan(fov * Math.PI / 360), as = W / H, n = .12, z = 60000
   const proj = [1 / th / as, 0, 0, 0, 0, 1 / th, 0, 0, 0, 0, n / (z - n), -1, 0, 0, z * n / (z - n), 0], vp = mul(proj, view(eye, f)), ppr = Math.min(H / (fov * Math.PI / 180), 1750 * 60 / Math.max(20, fov))
   const shadow = (wide, c, near, farz, snap) => { const x = unit(cross([0, 1, 0], sun)), y = cross(sun, x), t = 2 * wide / NEAR, a = Math.round(dot(c, x) / t) * t, b = Math.round(dot(c, y) / t) * t, at = add(add(x.map(v => v * a), y, b), sun, dot(c, sun)); return mul(ortho(wide, wide, 1, farz), view(add(at, sun, near), sun.map(v => -v))) }
   const flat = unit([f[0], 0, f[2]]), close = shadow(92, add(eye, flat, 62), 420, 840), wide = shadow(690, [Math.round(ex / 320) * 320, height(ex, ez), Math.round(ez / 320) * 320], 1600, 3200)

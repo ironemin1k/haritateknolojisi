@@ -103,9 +103,37 @@ fn atmos(d: vec3f) -> vec3f {
   // a band of warmer air in the first few degrees
   col = mix(col, low * mix(vec3f(1.08, 0.98, 0.9), vec3f(0.95, 0.96, 1.04), turned), exp(-h * 9.0) * 0.5);
   col += GLOW * (pow(mu, 5.0) * 0.1 + pow(mu, 28.0) * 0.24 + pow(mu, 220.0) * 0.6);
-  // swept clean by the bura: the pale band stays low and the blue deepens quickly above it
-  let daylightSky = mix(ZEN*vec3f(.86,.93,1.03), rim, pow(1.0-h, 4.4)) + GLOW * (pow(mu, 18.0) * .14 + pow(mu, 210.0) * .6);
+  // By day: deep blue overhead, no poster paint, paler with every step down, and the last few degrees white with the haze that
+  // aerial() lays over the land. The sky round the sun is bright far out, the one across from it deeper.
+  let grey=dot(ZEN,vec3f(.26,.58,.16)); let deep=mix(ZEN,vec3f(grey)*vec3f(.50,1.,1.82),.55)*mix(.90,1.16,side);
+  let pale=mix(rim,vec3f(dot(rim,vec3f(.3,.5,.2)))*vec3f(.92,1.,1.09),.50);
+  let daylightSky=mix(mix(deep,rim*vec3f(.72,.86,.98),pow(1.0-h,3.1)*.92),pale*1.04,exp(-h*11.0)*.80)
+    +GLOW*(pow(mu,4.0)*.055+pow(mu, 18.0) * .14 + pow(mu, 210.0) * .6);
   return mix(col,daylightSky,solar.phase.y);
+}
+
+// The dome was marched once, in the light of one evening. What the sun gave a cloud then is warm, what the sky gave it is blue: that
+// tells the two apart again. The second knows how high a place lies and how deep in a fold, the first which side is which. So the
+// clouds can be lit anew by the sun of this hour: white tops at noon over grey flat bases, a golden flank at either end of the day.
+fn cloudLit(c:vec4f,d:vec3f) -> vec3f {
+  if(c.a<.002){return vec3f(0.);}
+  let L=solar.sun.xyz; let warm=max(0.,.206*c.r-.188*c.b)/c.a; let sky=max(0.,2.5*c.b/c.a-3.59*warm);
+  let evening=1.-exp(-7.*warm); let high=smoothstep(.56,1.30,sky);
+  // where that evening's sun stood, against where the sun is now, both as the wind has turned the dome
+  let turn=solar.wind.w*.00091; let now=mat2x2f(cos(turn),sin(turn),-sin(turn),cos(turn))*normalize(L.xz+vec2f(1e-5,0.));
+  let same=.5+.5*dot(now,vec2f(-.9063,.4226));
+  let flank=mix((1.-.86*evening)*(.30+.70*high),evening*(.55+.45*high),smoothstep(.12,.88,same));
+  let sun=mix(flank,.10+.90*high*(.40+.60*flank),smoothstep(.12,.80,L.y)*.82);
+  let mu=max(0.,dot(d,L)); let rim=pow(mu,10.)*(1.-c.a)*2.2+pow(mu,5.)*.22;
+  var o=solar.suncol.xyz*(sun*.36+rim*.30)+solar.skyamb.xyz*(.14+.36*sky)+solar.gndamb.xyz*(1.-high)*.20;
+  // The thin veils far above the cumulus stay a breath on the blue.
+  o*=mix(.58,1.,smoothstep(.10,.42,c.a));
+  // kilometres of air before them, the more the lower they stand
+  let reach=-900.*d.y+sqrt(810000.*d.y*d.y+3062.9); let far=1.-exp(-max(reach-3.2,0.)*.062);
+  o=mix(o,atmos(normalize(vec3f(d.x,max(d.y,.02),d.z))),far);
+  let lum=dot(c.rgb,vec3f(.26,.62,.12))/c.a;
+  o=mix(o,vec3f(.013,.026,.060)*(lum/(.42+lum)),solar.phase.x);
+  return mix(o,vec3f(.19,.235,.293)*(lum/(.54+lum))*(1.-.91*solar.phase.x),solar.weather.x)*c.a;
 }
 
 // Optical depth along a segment of an exponential atmosphere.
@@ -126,14 +154,17 @@ fn weatherRayAt(p:vec2f)->f32 {
 fn airDepth(cam:vec3f,wp:vec3f,dist:f32)->vec3f {
   let h0=max(0.,cam.y); let h1=max(0.,wp.y);
   let path=max(dist-12.,0.);
-  let molecular=.000038*path*columnDensity(h0,h1,8200.);
+  let molecular=.000034*path*columnDensity(h0,h1,8200.);
   let humid=clamp(solar.weather.x*.75+solar.phase.z*.65,0.,1.);
   // Low marine aerosol layer. Integrate along the whole ray so a
   // mountain emerging above the inversion keeps its silhouette when the
   // camera climbs. In a storm the existing rain and fog take over.
   let light=smoothstep(.015,.31,solar.sun.y)*(1.-solar.phase.x);
   let marine=.00005*light*(1.-humid)*columnDensity(h0,h1,175.);
-  let salt=path*(mix(.000012,.000034,humid)*columnDensity(h0,h1,1480.)+marine);
+  // The haze of a warm day fills the basins and the shore and thins out towards the ridges: every chain of hills stands
+  // a shade paler than the one before it, while two summits still see each other clearly.
+  let basin=mix(.00025,.00008,humid)*light*columnDensity(h0,h1,460.);
+  let salt=path*(mix(.000012,.000034,humid)*columnDensity(h0,h1,1480.)+marine+basin);
   let fog=max(0.,solar.phase.z-.44*solar.weather.x);
   var water=path*.0062*fog*(.26+.74*columnDensity(h0,h1,820.));
   let d=(wp-cam)/max(.001,dist);
@@ -229,19 +260,19 @@ fn aerial(col: vec3f, cam: vec3f, wp: vec3f) -> vec3f {
   let day=smoothstep(.02,.40,solar.sun.y)*(1.-solar.phase.x);
   let mu=clamp(dot(d,solar.sun.xyz),-.999,.999);
   let scatter=1.-smoothstep(.36,1.,solar.zen.w);
-  // Crisp Rayleigh wavelength separation keeps distant Dinaric peaks rich
-  // sapphire-blue in shadow and golden-clear on sunlit faces without grey milk.
+  // Blue is scattered out first. Most of what hangs over a warm coast is larger than that, salt, dust and water, and takes
+  // every colour alike: distance turns pale, not blue.
   let spectrum=mix(vec3f(1.),vec3f(.52,.84,1.46),day*scatter);
   let optical=air.x*spectrum+air.y*mix(vec3f(1.),vec3f(.84,.96,1.12),day*scatter)+vec3f(air.z);
   let trans=exp(-optical);
   let horizon=distantAir(d);
-  let ray=vec3f(.43,.66,.95)*(.86+.18*mu*mu);
+  let ray=vec3f(.58,.77,.98)*(.86+.18*mu*mu);
   // Bounded forward lobe of sea salt (Henyey-Greenstein, g = .72).
   // Scale by aerosol optical depth below, not by total scene distance.
   let phaseBase=1.5184-1.44*mu;
   let forward=.4816/(phaseBase*sqrt(phaseBase));
   let sunLobe=pow(max(mu,0.),6.);
-  let mie=mix(vec3f(.50,.73,1.02),vec3f(1.12,1.02,.87),sunLobe)
+  let mie=mix(vec3f(.84,.91,.98),vec3f(1.14,1.02,.87),sunLobe)
          +solar.glow.xyz*(.092*forward*day*scatter);
   let wetTint=mix(vec3f(.93,.96,1.01),vec3f(1.03,1.01,.98),pow(max(mu,0.),3.));
   let airColour=(ray*air.x+mie*air.y+wetTint*air.z)/max(.000001,air.x+air.y+air.z);
@@ -260,7 +291,7 @@ fn domeUV(d: vec3f) -> vec2f {
 }
 fn skyWithClouds(d: vec3f, dome: texture_2d<f32>, s: sampler, lod: f32) -> vec4f {
   let c = textureSampleLevel(dome, s, domeUV(cloudRay(d)), lod);
-  var base=atmos(d)*(1.-c.a)+cloudColor(c.rgb);
+  var base=atmos(d)*(1.-c.a)+cloudLit(c,d);
   if(solar.zen.w>.001){
     let breakLight=pow(max(0.,dot(d,SUN)),14.);
     let blue=vec3f(.082,.117,.193)*(1.-.91*solar.phase.x);

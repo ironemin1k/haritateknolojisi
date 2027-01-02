@@ -339,7 +339,9 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
   let facet=turned*select(-1.,1.,dot(turned,frame.eye.xyz-wp)>0.)/max(length(turned),1e-12);
   // Blend the relief normal into the coarse slope before its samples disappear at 150 m.
   let body_=mix(facet,skin,frame.relief.x*(1.-smoothstep(88.,137.,dist)));
-  let upright=smoothstep(1.5,2.6,length(body_.xz)/max(abs(body_.y),.05))*frame.relief.x*(1.-smoothstep(310.,430.,dist));
+  // The net knows a block only from a hand's breadth to the next: without a ragged seam rock and turf would meet along its triangles.
+  var seamy=0.; if(dist<70.){let crumb=textureSampleGrad(noiseMap,smp,p/1.37+wp.y*.31,dx/1.37,dy/1.37); let bit=textureSampleGrad(noiseMap,smp,p.yx/.41+wp.y*.83,dx.yx/.41,dy.yx/.41); seamy=((crumb.x-.5)*2.6+(crumb.y-.5)*1.3+(bit.z-.5)*1.5)*smoothstep(70.,30.,dist);}
+  let upright=smoothstep(1.05,1.95,length(body_.xz)/max(abs(body_.y),.05)+seamy)*frame.relief.x*(1.-smoothstep(310.,430.,dist));
   let slope=max(sqrt(max(0.,1.-N.y*N.y))/max(.05,N.y),upright*1.9);
   // Rubble and undergrowth lie in tongues, never in the four metre squares they are kept in.
   let lay=textureSampleGrad(layMap,edgeSmp,pastureUV(p),dx/LAND,dy/LAND).xy;
@@ -385,6 +387,10 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
       base.c=mix(base.c,dye,drift*dots*.52);
     }
   }
+  // Tufts stand higher than what lies between them: one side in the sun, the other in its own shade, as far as the eye can tell them apart.
+  let px_s=max(length(dx),length(dy)); let sod_=sod(p,px_s); base.c=sodTint(base.c,sod_);
+  let tufted=smoothstep(7.,24.,dist)*smoothstep(.34,.07,px_s)*smoothstep(1.3,.7,slope);
+  if(tufted>.01){let sunward=solar.sun.xz/max(.2,length(solar.sun.xz)); let behind=sod(p+sunward*.42,px_s); base.c*=mix(1.,clamp(1.+(sod_.z-behind.z)*1.05,.60,1.28)*(.84+.30*sod_.z),tufted);}
   // Blades stand on it nearby: their own shade falls on the turf.
   base.c*=mix(.58,1.,max(smoothstep(18.,120.,dist),smoothstep(.45,.85,slope)));
   let grey=dot(base.c,vec3f(.3,.59,.11));
@@ -708,7 +714,8 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     let clay=mix(vec3f(1.02,.92,.74)*dot(earth.c*EARTH,vec3f(.4,.4,.2)),earth.c*EARTH,smoothstep(.46,.68,n2.x*.5+n3.z*.5)*.85);
     let m1=textureSampleGrad(noiseMap,smp,p/6.7,dx/6.7,dy/6.7);
     let rolled=smoothstep(.60,.74,edge+(m1.y-.5)*.24)*mix(1.,.55,smoothstep(.46,.66,m1.x*.5+n3.y*.5)*(1.-packed));
-    var tc=mix(clay*1.1,t.c*STONE*.90,clamp(rolled*(.62+.7*t.h),0.,1.))*(.82+.30*n2.x);
+    let sorts=mix(vec3f(1.09,1.,.86),vec3f(.95,.98,1.01),smoothstep(.40,.62,near2.x*.5+m1.x*.5));
+    var tc=mix(clay*1.1,t.c*STONE*.90*sorts,clamp(rolled*(.46+.95*t.h),0.,1.))*(.82+.30*n2.x);
     // Mixed loam and broken limestone around a living tuft. The tyre
     // lines stay pale, even through a long section of grass.
     if(crown){

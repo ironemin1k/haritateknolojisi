@@ -103,6 +103,19 @@ fn catchment(p:vec3f,wood:f32,up:f32,grain:vec4f) -> f32 {
   return bank*canopy*(.28+.72*smoothstep(.29,.62,broken+.16*(up-.74)));
 }
 fn meadowTint(n2:vec4f,lush:f32) -> vec3f {return mix(vec3f(.56,.64,.50),vec3f(.86,.77,.58),smoothstep(.22,.74,n2.y+(.5-lush)*.6))*(.74+.44*n2.z);}
+/** No meadow is one colour: straw where the soil is thin, dark fresh grass where it keeps water, tall tufts beside grazed ones. x straw, y fresh, z how tall.
+    Ground and blades ask the same place, so what the blades show near by goes on where there are none. px is the size of what is looked at, in metres. */
+fn sod(p:vec2f,px:f32) -> vec3f {
+  // Two pieces turned against each other, or the tile of the noise would stand on the hill like knitting.
+  let q=vec2f(.788*p.x-.616*p.y,.616*p.x+.788*p.y);
+  let a=(textureSampleLevel(noiseMap,smp,p/4.3+.17,log2(max(1.,px*59.5)))+textureSampleLevel(noiseMap,smp,q/7.1+.61,log2(max(1.,px*36.)))-1.)*.74+.5;
+  let b=textureSampleLevel(noiseMap,smp,q.yx/23.7+.53,log2(max(1.,px*10.8)));
+  let straw=smoothstep(.48,.66,a.x*.55+b.x*.45); let fresh=smoothstep(.49,.65,a.y*.45+b.y*.55)*(1.-.8*straw);
+  return vec3f(straw,fresh,clamp(.5+(a.z-.5)*2.1+(b.z-.5)*1.3,0.,1.));
+}
+fn sodTint(c:vec3f,s:vec3f) -> vec3f {
+  let l=dot(c,vec3f(.3,.59,.11)); let o=mix(mix(c,l*vec3f(1.78,1.42,.74),s.x*.58),l*vec3f(.50,.76,.25),s.y*.70); return o*(.80+.40*s.z);
+}
 
 fn landHeight(c:vec2i) -> f32 {
   let p=clamp(c,vec2i(0),vec2i(10239,8191));
