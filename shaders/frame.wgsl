@@ -77,6 +77,8 @@ const FARCELL = 16.;
 
 // Dalmatian ground, shared by the land and the blades that stand on it.
 const STONE=vec3f(.475,.48,.478);     // limestone rubble, weathered
+/** The limestone of Dalmatia is grey: what ochre a scan brought along from another coast goes out of it. */
+fn greyed(c:vec3f) -> vec3f {let l=dot(c,vec3f(.30,.59,.11)); return mix(vec3f(l),c,.60)*vec3f(1.035,1.,.945);}
 const HAY=vec3f(.62,.60,.46);
 const TUFT=vec3f(.70,.74,.62);
 const EARTH=vec3f(.72,.74,.74);      // terra rossa
@@ -114,6 +116,12 @@ fn sod(p:vec2f,px:f32) -> vec3f {
   let straw=smoothstep(.47,.66,a.x*.42+b.x*.36+wide.x*.22); let fresh=smoothstep(.48,.64,a.y*.36+b.y*.40+wide.y*.24)*(1.-.8*straw);
   return vec3f(straw,fresh,clamp(.5+(a.z-.5)*(.7+3.2*smoothstep(.36,.62,wide.z))+(b.z-.5)*1.3,0.,1.));
 }
+/** From June the slopes of the coast are straw: what the rain of spring let grow has dried standing. In patches as wide as a room, greener where water stays. */
+fn parched(p:vec2f,lush:f32,y:f32) -> f32 {
+  let a=textureSampleLevel(noiseMap,smp,p/23.3+.41,1.); let b=textureSampleLevel(noiseMap,smp,p/5.1+.13,1.);
+  return smoothstep(.30,.58,a.x*.50+b.y*.34+.16*a.w+.22*(.55-lush))*(1.-frame.season.x)*(1.-frame.season.w)*mix(1.,.55,smoothstep(900.,1500.,y));
+}
+fn strawed(c:vec3f,k:f32) -> vec3f {let l=dot(c,vec3f(.3,.59,.11)); return mix(c,max(l,.085)*vec3f(1.74,1.47,.95),k);}
 fn sodTint(c:vec3f,s:vec3f) -> vec3f {
   let l=dot(c,vec3f(.3,.59,.11)); let o=mix(mix(c,l*vec3f(1.78,1.42,.74),s.x*.66),l*vec3f(.47,.74,.23),s.y*.78); return o*(.80+.40*s.z);
 }

@@ -75,7 +75,7 @@ struct Relief::Impl {
         if (f > .999f) return read(all[k + 1], uv);
         return glm::mix(read(all[k], uv), read(all[k + 1], uv), f);
     }
-    static constexpr double span[20] = {2.6, 15., 2.4, 2.4, 1.25, 2.3, 3.6, 2.7, 2.5, 13., 5.75, 3., 34., 3., 2.4, 2.2, 46., 52., 14.4, 4.};
+    static constexpr double span[20] = {2.6, 15., 2.4, 2.4, 1.25, 2.3, 3.6, 2.7, 2.5, 13., 5.75, 3., 34., 3., 2.4, 2.2, 46., 52., 8.1, 4.};
     float scan(int layer, dvec2 uv, float texel_) const { return read(stone[layer], uv, max(0.f, log2(texel_ * 2048.f))).w; }
     float wallHeight(int layer, const glm::dvec3& p, vec2 k, double scale, float step) const {
         const double size = span[layer] * scale, s = 1. / size;
@@ -83,7 +83,7 @@ struct Relief::Impl {
         const float pick = (read(noise, q / (size * 7.3), 3.5f).x + read(noise, dvec2(q.y, q.x) / (size * 11.9) + .37, 3.5f).y) * 10.f, i = floor(pick);
         const auto toss = [](float n) { return vec3(fractf(sin(n * 12.99f) * 43758.5f), fractf(sin(n * 78.23f) * 43758.5f), fractf(sin(n * 39.35f) * 43758.5f)); };
         const vec3 u = toss(i), v = toss(i + 1.f);
-        const float lean = layer == 18 ? .30f : 1.15f, ta = (u.z - .5f) * 2.f * lean, tb = (v.z - .5f) * 2.f * lean, f = smoothf(.28f, .72f, pick - i);
+        const float lean = layer == 18 ? .34f : 1.15f, ta = (u.z - .5f) * 2.f * lean, tb = (v.z - .5f) * 2.f * lean, f = smoothf(.28f, .72f, pick - i);
         const auto slant = [](dvec2 a, float t) { const double c = cos(t), n = sin(t); return dvec2(c * a.x - n * a.y, n * a.x + c * a.y); };
         float h = 0.f;
         for (int side = 0; side < 2; ++side) {
@@ -143,7 +143,7 @@ struct Relief::Impl {
             const vec2 q(pow(abs(out.x), 9.f), pow(abs(out.z), 9.f)), k = q / (q.x + q.y + 1e-5f);
             const float gap = step * max(1.f, slope) * .95f;
             const vec4 n2 = read(noise, p / 247., 0.f);
-            const float big = wallHeight(18, w, k, 1.15, gap), mid = wallHeight(10, w, k, 1.25, gap);
+            const float big = wallHeight(18, w, k, 1.45, gap), mid = wallHeight(10, w, k, 1.25, gap);
             const double l = (w.y + .055 * w.x + .035 * w.z + 5. * n2.y) / 27.;
             const vec4 a = read(noise, dvec2(l, (w.x - w.z) * .0021), max(0.f, log2(gap * 512.f / 27.f)));
             const float bed = smoothf(.30f, .62f, a.x * .6f + a.y * .4f);

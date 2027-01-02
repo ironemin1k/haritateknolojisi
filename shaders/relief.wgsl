@@ -1,11 +1,11 @@
 // The survey knows a height every two metres. Close to the eye the ground is cut finer, down to a hand's breadth, and
 // every corner moves to where the scan of its own stone has it: rubble rises out of the turf, and a wall of rock gets
 // ledges, corners and overhangs that cast shadows. Tyres still feel the plain survey, so the loose things stay low.
-const SPAN=array<f32,20>(2.6,15.,2.4,2.4,1.25,2.3,3.6,2.7,2.5,13.,5.75,3.,34.,3.,2.4,2.2,46.,52.,14.4,4.);
+const SPAN=array<f32,20>(2.6,15.,2.4,2.4,1.25,2.3,3.6,2.7,2.5,13.,5.75,3.,34.,3.,2.4,2.2,46.,52.,8.1,4.);
 const MEADOW=0; const TURF=1; const DRY=2; const NEEDLE=3; const LEAVES=4; const TRACK=5; const SCREE=6; const TALUS=7;
 const PEBBLE=8; const DOLOMITE=9; const LEDGE=10; const CLIFF=11; const CRAG=12; const SNOW=13; const SOIL=14; const BOULDER=15;
 const KARST=16; const SHELF=17; const CUTFACE=18; const TAR=19;                // tools/karta/tlo.py
-const WALL_BIG=1.15; const WALL_MID=1.25;
+const WALL_BIG=1.45; const WALL_MID=1.25;
 const BONES=.85;                                                       // how far the highest block stands out of the earth
 /** The scan's height at a coarseness that suits the distance between two corners. */
 fn scanHeight(layer:i32,uv:vec2f,texel:f32) -> f32 {return textureSampleLevel(groundMap,smp,uv,layer,max(0.,log2(texel*2048.))).a;}
@@ -17,7 +17,7 @@ fn pieceAt(layer:i32,wp:vec3f,size:f32) -> Piece {
   let q=vec2f(wp.x*.8+wp.z*.6,wp.y*1.3);
   let pick=(textureSampleLevel(noiseMap,smp,q/(size*7.3),3.5).x+textureSampleLevel(noiseMap,smp,q.yx/(size*11.9)+.37,3.5).y)*10.; let i=floor(pick);
   let u=fract(sin(vec3f(i*12.99,i*78.23,i*39.35))*43758.5); let v=fract(sin(vec3f((i+1.)*12.99,(i+1.)*78.23,(i+1.)*39.35))*43758.5);
-  let slant=select(select(1.15,.30,layer==CUTFACE),3.,layer==BOULDER); let ta=(u.z-.5)*2.*slant; let tb=(v.z-.5)*2.*slant;
+  let slant=select(select(1.15,.34,layer==CUTFACE),3.,layer==BOULDER); let ta=(u.z-.5)*2.*slant; let tb=(v.z-.5)*2.*slant;
   return Piece(u.xy,v.xy,vec2f(cos(ta),sin(ta)),vec2f(cos(tb),sin(tb)),smoothstep(.28,.72,pick-i));
 }
 fn slant(p:vec2f,c:vec2f) -> vec2f {return vec2f(c.x*p.x-c.y*p.y,c.y*p.x+c.x*p.y);}

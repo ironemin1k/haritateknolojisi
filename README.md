@@ -98,10 +98,10 @@ Haritanın neden eski göründüğü, Electric Dreams ile karşılaştırması v
 | Adım | İş |
 |---|---|
 | `litice.py` | İki kıyı uçurumundan altı duvar parçası |
-| `tlo.py` | Zemine iki karst yamacı, açılmış bir uçurum yüzeyi ve eski asfalt |
+| `tlo.py` | Zemine iki karst yamacı, çatlaklı bir kireçtaşı yüzü ve eski asfalt |
 | `lisce.py` | Dokuz taramadan yaprakları tek tek keser, damarları ve lekeleriyle dallara dizer |
 | `krosnje.py` | Her yaprak demetinin kendi ağacından aldığı gölge |
-| `stabla.py` | Sekiz ağaç taramasından otuz kadar ağaç ve çalı: gerçek gövde ve dallar, üç ayrıntı düzeyi, taranmış kabuk |
+| `stabla.py` | Sekiz ağaç taramasından otuz kadar ağaç ve çalı: gerçek gövde ve dallar, üç ayrıntı düzeyi, taranmış kabuk. Yol kenarındaki yaşlı ağaçlar aynı ağacın birkaç boyundan dolu bir taç alır |
 | `trave.py` | On taramadan başaklı otlar, eğrelti, ısırgan, labada ve altı kır çiçeği (papatya, gelincik, smilje, ada çayı, karahindiba, düğün çiçeği) |
 | `daleke.py` | Uzak ağaçların resimlerini altmış dört yönden yeniden çeker |
 
@@ -117,7 +117,7 @@ python tools/qa/rig/check_relief.py
 
 ## Katmanlı doğa
 
-[sastav.py](tools/karta/sastav.py) açık araziyi büyükten küçüğe kurar. Bir kaya öbeği tek parça düşünülür. Tabaka yönünde bir omurga, yamaç aşağı düşmüş bloklar, dibinde moloz, rüzgâr almayan yanında çalılar ve çoğu zaman arkasında bir ağaç bulunur. Orman altında devrik gövdeler, taşlar ve genç ağaçlar, orman kenarında çayıra inen çalı kuşağı, açık karstta toprak tutmuş alçak çalı kümeleri vardır.
+[sastav.py](tools/karta/sastav.py) açık araziyi büyükten küçüğe kurar. Bir kaya öbeği tek parça düşünülür. Tabaka yönünde bir omurga, yamaç aşağı düşmüş bloklar, dibinde moloz, rüzgâr almayan yanında çalılar ve çoğu zaman arkasında bir ağaç bulunur. Orman altında devrik gövdeler, taşlar ve genç ağaçlar, orman kenarında çayıra inen çalı kuşağı, açık karstta toprak tutmuş alçak çalı kümeleri vardır. Yol boylarında ağaçlar sıra sıra dizilir, aralarında boşluk kalır. Yolun kenarına en az yedi buçuk metre uzaktırlar ve öğleden sonra gölgeleri asfalta düşer.
 
 ```powershell
 & $py harita.py sastav

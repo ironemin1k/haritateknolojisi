@@ -32,19 +32,21 @@ BARKS = [('pine_tree_01', 'trunk_a'), ('pine_tree_01', 'trunk_b'), ('pine_tree_0
          ('island_tree_03', 'island_tree_03'), ('jacaranda_tree', 'trunk'), ('tree_small_02', 'trunk'), ('searsia_burchellii', 'searsia_burchellii'), ('jacaranda_tree', 'branches'), ('tree_small_02', 'branches'), ('island_tree_01', 'branches'), ('jacaranda_tree', 'trunk', 'grey'), ('jacaranda_tree', 'branches', 'grey')]          # grey: the same bark as a beech has it, pale and nearly without colour
 PLAIN = {'searsia_burchellii': (.82, .45)}          # where in such a picture there is bark and nothing else
 OLDBARKS = 6
+# Trunks were scanned with the moss and the litter round their foot. These wear a bark that closes on itself instead: metres of one turn of the picture, and whose it is.
+SLEEVE = {'pine_tree_01': 2., 'fir_tree_01': 1.1}
 CROWN = 2048          # the far pictures of a tree, eight by eight on a sheet of this size. 1024 gives back 200 MB and blurs the woods
 # layer of leaves: the trees that wear it. tree: scan, which of its trees, height and width in metres as it stands in the wood, mirrored or not.
 # sprigs: how many, how long in metres, how wide for their length. None: needles of the scan itself.
 LAYERS = {
     'beech': dict(skin=('grey',), layer=5, sprig=(.38, .78), trees={'beech1': ('jacaranda_tree', 0, 22.4, 13.6, 0, 17000), 'beech2': ('jacaranda_tree', 0, 17.9, 12.6, 1, 15000)}),
-    'oak': dict(layer=6, sprig=(.34, .84), trees={'oak2': ('island_tree_02', 0, 9.7, 11.0, 0, 13000), 'walnut': ('jacaranda_tree', 0, 15.6, 15.6, 1, 18000)}),
-    'holm': dict(layer=7, sprig=(.24, .72), trees={'lucida2': ('searsia_burchellii', 2, 1.75, 2.2, 1, 5000), 'oak1': ('island_tree_01', 0, 11.6, 11.2, 1, 15000), 'fir2': ('island_tree_03', 0, 6.4, 7.2, 0, 11000), 'heath1': ('searsia_burchellii', 1, 2.0, 2.7, 0, 5200), 'heath2': ('searsia_burchellii', 2, 1.15, 1.9, 1, 3000)}),
+    'oak': dict(full=1.12, layer=6, sprig=(.34, .84), trees={'oak2': ('tree_small_02', 0, 10.4, 10.6, 1, 24000, (115, .84), (235, .66)), 'walnut': ('jacaranda_tree', 0, 15.6, 15.6, 1, 26000, (140, .78))}),
+    'holm': dict(full=1.12, wear=(1.26, 1.34, 1.02), layer=7, sprig=(.24, .72), trees={'lucida2': ('searsia_burchellii', 2, 1.75, 2.2, 1, 5000), 'oak1': ('jacaranda_tree', 0, 11.4, 11.8, 1, 26000, (105, .80), (230, .60)), 'fir2': ('island_tree_03', 0, 6.4, 7.2, 0, 11000), 'heath1': ('searsia_burchellii', 1, 2.0, 2.7, 0, 5200), 'heath2': ('searsia_burchellii', 2, 1.15, 1.9, 1, 3000)}),
     'olive': dict(wear=(.80, .80, .84), layer=8, sprig=(.26, .62), trees={'olive1': ('island_tree_01', 0, 5.9, 6.4, 0, 12000), 'olive2': ('island_tree_02', 0, 4.9, 6.2, 1, 11000)}),
     'poplar': dict(wear=(.72, .74, .80), layer=9, sprig=(.30, .84), trees={'poplar': ('jacaranda_tree', 0, 22.5, 8.4, 0, 14000)}),
     'ash': dict(wear=(.80, .80, .86), layer=10, sprig=(.42, .80, 1.55), trees={'ash': ('tree_small_02', 0, 12.4, 9.4, 0, 9000)}),
-    'aleppo': dict(stout=.075, wear=(.92, 1.04, .90), layer=11, trees={'stonepine1': ('pine_tree_01', 0, 14.4, 9.2, 0, 0), 'stonepine2': ('pine_tree_01', 1, 11.6, 8.8, 0, 0), 'stonepine3': ('pine_tree_01', 2, 17.1, 9.6, 1, 0)}, tint=(1.22, 1.20, .92)),
-    'black': dict(stout=.075, wear=(.74, .90, .76), layer=12, trees={'pine1': ('pine_tree_01', 0, 20.6, 8.2, 1, 0), 'pine3': ('pine_tree_01', 2, 17.8, 7.8, 0, 0), 'fir1': ('pine_tree_01', 1, 19.4, 9.8, 1, 0), 'larch1': ('pine_tree_01', 1, 12.1, 7.4, 0, 0), 'larch2': ('pine_tree_01', 2, 9.9, 6.0, 1, 0), 'mugo1': ('pine_tree_01', 1, 2.6, 4.4, 0, 0), 'mugo2': ('pine_tree_01', 0, 1.9, 3.2, 1, 0)}),
-    'fir': dict(stout=.09, wear=(.64, .60, .62), layer=19, trees={'spruce1': ('fir_tree_01', 0, 23.4, 8.4, 0, 0), 'spruce2': ('fir_tree_01', 1, 18.4, 8.0, 0, 0), 'spruce3': ('fir_tree_01', 0, 26.5, 9.6, 1, 0), 'spruce4': ('fir_tree_01', 2, 8.0, 4.0, 0, 0)}),
+    'aleppo': dict(full=1.28, stout=.075, wear=(1.38, 1.54, .92), layer=11, trees={'stonepine1': ('pine_tree_01', 0, 14.4, 9.2, 0, 0), 'stonepine2': ('pine_tree_01', 1, 11.6, 8.8, 0, 0), 'stonepine3': ('pine_tree_01', 2, 17.1, 9.6, 1, 0)}, tint=(1.22, 1.20, .92)),
+    'black': dict(full=1.28, stout=.075, wear=(1.20, 1.36, .86), layer=12, trees={'pine1': ('pine_tree_01', 0, 20.6, 8.2, 1, 0), 'pine3': ('pine_tree_01', 2, 17.8, 7.8, 0, 0), 'fir1': ('pine_tree_01', 1, 19.4, 9.8, 1, 0), 'larch1': ('pine_tree_01', 1, 12.1, 7.4, 0, 0), 'larch2': ('pine_tree_01', 2, 9.9, 6.0, 1, 0), 'mugo1': ('pine_tree_01', 1, 2.6, 4.4, 0, 0), 'mugo2': ('pine_tree_01', 0, 1.9, 3.2, 1, 0)}),
+    'fir': dict(full=1.16, stout=.09, wear=(.92, 1.00, .68), layer=19, trees={'spruce1': ('fir_tree_01', 0, 23.4, 8.4, 0, 0), 'spruce2': ('fir_tree_01', 1, 18.4, 8.0, 0, 0), 'spruce3': ('fir_tree_01', 0, 26.5, 9.6, 1, 0), 'spruce4': ('fir_tree_01', 2, 8.0, 4.0, 0, 0)}),
     'mastic': dict(layer=15, sprig=(.26, .80, 1.7), trees={'burch1': ('searsia_burchellii', 0, 2.5, 4.5, 0, 9000), 'burch2': ('searsia_burchellii', 1, 1.9, 3.7, 1, 7000), 'lucida1': ('searsia_burchellii', 2, 2.4, 2.5, 0, 6000)})}
 
 
@@ -291,9 +293,18 @@ def shoots(tree, mat, sheet, tint, store):
     return out
 
 
+def doubled(p, more):
+    """An old tree by itself in the open is round and closed down to the grass, the young ones of the scans are open. It grows as one of them with smaller ones turned into its gaps: (turn in degrees, size) for each."""
+    if not more or not len(p['P']): return p
+    P, N, I, n = [p['P']], [p['N']], [p['I']], len(p['P'])
+    for k, (turn, size) in enumerate(more, 1):
+        a = math.radians(turn); R = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]]); P.append(p['P'] @ R.T * (size * 1.06, size, size * 1.06)); N.append((p['N'] @ R.T).astype(np.float32)); I.append(p['I'] + k * n)
+    return dict(p, P=np.concatenate(P), N=np.concatenate(N), uv=np.tile(p['uv'], (len(more) + 1, 1)), I=np.concatenate(I))
+
+
 def build(name, spec, scans, sheet, boxes, kind, store):
     """Near mesh of cards and the wood of a tree, in metres as it will stand there, foot at the origin."""
-    scan, which, tall, broad, mirror, count = spec; tree = load(scan, scans, which)[which]; mat = SCANS[scan]['leaf']; wood = [p for p in tree if mat not in p['mat'] and len(p['I'])]; leaf = next(p for p in tree if mat in p['mat'])
+    scan, which, tall, broad, mirror, count, *more = spec; tree = [doubled(p, more) for p in load(scan, scans, which)[which]]; mat = SCANS[scan]['leaf']; wood = [p for p in tree if mat not in p['mat'] and len(p['I'])]; leaf = next(p for p in tree if mat in p['mat'])
     some = np.concatenate([p['P'][::max(1, len(p['P']) // 20000)] for p in tree]); foot = np.concatenate([p['P'] for p in wood]); low = foot[:, 1].min(); high = np.percentile(some[:, 1], 99.9); foot = foot[foot[:, 1] < low + .04 * (high - low)].mean(0); lo, hi = np.percentile(some, .2, axis=0), np.percentile(some, 99.8, axis=0)
     zero = np.array([foot[0], SINK[scan], foot[2]]); sx = broad / np.mean([hi[0] - lo[0], hi[2] - lo[2]]); S = np.array([sx * (-1 if mirror else 1), tall / high, sx]); size = abs(np.prod(S)) ** (1 / 3); rng = np.random.default_rng(sum(map(ord, name))); cards = Cards(); q = LAYERS[kind]; full = q.get('full', 1.)
     middle = np.array([0, .45 * tall, 0]); axis = lambda p: p * (1, 0, 1)
@@ -304,7 +315,7 @@ def build(name, spec, scans, sheet, boxes, kind, store):
             X = np.einsum('nij,njk->nik', np.array([v[k][1][:2] * v[k][2][:, None] for _, _, v in made]), M) * np.sign(S) * size * full; face = unit(np.cross(X[:, 0], X[:, 1])); face = face * np.where((face * out).sum(1) < 0, -1, 1)[:, None]; cards.add(C, X[:, 0], X[:, 1], np.array([v[k][0] for _, _, v in made]), unit(out * .8 + face * .35 + (0, .25, 0)), own, np.arange(len(C)), fill=.16)
         where, outward = C, out
     else:
-        st, _ = pieces(leaf); n = np.diff(st); c = (np.add.reduceat(leaf['P'], st[:-1]) / n[:, None] - zero) * S; long, wide = q['sprig'][:2]; thin_ = [p for p in wood if 'branch' in p['mat'] or 'twig' in p['mat']]; stem = (np.concatenate([p['P'] for p in (thin_ or wood)])[::3] - zero) * S; count = int(min(count, 7. * math.pi * broad ** 2 / 4 / (.5 * long * long * wide))); k = rng.permutation(len(c))[:count]; c = c[k]
+        st, _ = pieces(leaf); n = np.diff(st); c = (np.add.reduceat(leaf['P'], st[:-1]) / n[:, None] - zero) * S; long, wide = q['sprig'][:2]; thin_ = [p for p in wood if 'branch' in p['mat'] or 'twig' in p['mat']]; stem = (np.concatenate([p['P'] for p in (thin_ or wood)])[::3] - zero) * S; count = int(min(count, (11. if more else 7.) * math.pi * broad ** 2 / 4 / (.5 * long * long * wide))); k = rng.permutation(len(c))[:count]; c = c[k]
         # The end of a leaf that is nearest to the wood is its foot.
         foot = stem[cKDTree(stem).query(c)[1]]; out = unit(axis(c) + (c - middle) * .35); nor = unit(np.add.reduceat(leaf['N'], st[:-1])[k] / S + 1e-6); nor = nor * np.where(nor[:, 1] + .6 * (nor * out).sum(1) < 0, -1, 1)[:, None]
         way = unit(unit(c - foot + 1e-6 * rng.normal(size=c.shape)) * .8 + out * .55 + (0, .10, 0) + rng.normal(0, .22, c.shape)); nor = unit(nor + (0, .55, 0) + rng.normal(0, .25, c.shape)); nor = unit(nor - way * (nor * way).sum(1)[:, None]); L = long * rng.uniform(.80, 1.18, len(c)) * full; side = np.cross(nor, way)
@@ -315,7 +326,19 @@ def build(name, spec, scans, sheet, boxes, kind, store):
         if 'trunk' in p['mat'] and LAYERS[kind].get('stout'): p['P'] = p['P'] + p['N'] * (LAYERS[kind]['stout'] * tall / 20 * (1 - .9 * np.clip(p['P'][:, 1] / tall, 0, 1)))[:, None]
     # The scans stand on a plate of soil. It goes, and the trunk reaches a little way into the ground.
     for p in wood: p['I'] = p['I'][p['P'][p['I'], 1].max(1) > -.03]
+    if scan in SLEEVE: wood = [sleeve(p, tall, SLEEVE[scan]) if 'trunk' in p['mat'] and len(p['I']) else p for p in wood]
     return dict(name=name, cards=cards.done(), where=where, out=outward, wood=timber(wood, scan, LAYERS[kind].get('skin', ())), tall=tall, broad=broad)
+
+
+def sleeve(p, tall, turn):
+    """A trunk in a bark that runs round it without an end: the picture follows the girth and the height, the heap of litter round the foot is drawn in to a flare of roots."""
+    P = p['P']; y = P[:, 1]; cuts = np.linspace(min(0., y.min()), y.max(), 40); mid = (cuts[1:] + cuts[:-1]) / 2; axis, girth = [], []
+    for a, b in zip(cuts, cuts[1:]):
+        q = P[(y >= a - .02 * tall) & (y <= b + .02 * tall)][:, [0, 2]]; c = np.median(q, axis=0) if len(q) else (axis[-1] if axis else np.zeros(2)); axis.append(c); girth.append(np.median(np.linalg.norm(q - c, axis=1)) if len(q) else girth[-1])
+    axis, girth = np.array(axis), np.array(girth); knee = .055 * tall; R = float(np.interp(knee, mid, girth)); at = lambda h: np.stack([np.interp(np.maximum(h, knee * .8), mid, axis[:, k]) for k in (0, 1)], 1)
+    c = at(y); d = P[:, [0, 2]] - c; r = np.linalg.norm(d, axis=1) + 1e-9; flare = R * (1.08 + .75 * np.clip(1 - y / knee, 0, 1) ** 2.4); new = np.where(y < knee, np.minimum(r, flare), np.where(y < .40 * tall, np.minimum(r, 1.22 * np.interp(y, mid, girth)), r))          # no pegs of dead boughs where the eye looks first; P = P.copy(); P[:, [0, 2]] = c + d * (new / r)[:, None]
+    u = np.arctan2(d[:, 1], d[:, 0]) / (2 * math.pi) % 1; I = p['I']; t = u[I]; t = np.where((t.max(1) - t.min(1) > .5)[:, None] & (t < .5), t + 1, t); many = max(1, round(2 * math.pi * R / turn)); k, J = np.unique(np.c_[I.ravel(), np.round(t.ravel() * 4096)].astype(np.int64), axis=0, return_inverse=True)
+    return dict(p, P=P[k[:, 0]], N=p['N'][k[:, 0]], uv=np.c_[k[:, 1] / 4096. * many, -P[k[:, 0], 1] * many / (2 * math.pi * R)].astype(np.float32), I=J.reshape(-1, 3))
 
 
 def strand(q, bends):
@@ -434,7 +457,12 @@ def grown(job):
 
 def bark(i, scans):
     """A bark of a scan as a layer."""
-    scan, mat, *coat = BARKS[i]; d = json.loads((Path(scans) / scan / (scan + '.gltf')).read_bytes()); m = next(m for m in d['materials'] if mat in m['name'] and SCANS[scan]['leaf'] not in m['name'] and ('branches' in m['name']) == (mat == 'branches')); pic = lambda q: str(Path(scans) / scan / d['images'][d['textures'][q['index']]['source']]['uri'])
+    scan, mat, *coat = BARKS[i]
+    if scan in SLEEVE and 'trunk' in mat:
+        from tlo import fetch as scanned
+        # Plates of grey cork, red where they came off: redder on the trees of the coast, darker on those of the hills.
+        c, n, _ = scanned('pine_bark', scans); g = (c @ np.float32([.3, .59, .11]))[..., None]; c = c / np.maximum(g, 1e-4); c = (1 + (c - 1) * (.52 if mat == 'trunk_a' else .34) * (1 if scan[0] == 'p' else .6)) * (g / g.mean()) ** 1.3 * (.088 if scan[0] == 'p' else .070); return colour_chain(np.clip(c, 0, 1).astype(np.float32), np.ones((SIZE, SIZE), np.float32)), normal_chain(n[..., :2].astype(np.float32))
+    d = json.loads((Path(scans) / scan / (scan + '.gltf')).read_bytes()); m = next(m for m in d['materials'] if mat in m['name'] and SCANS[scan]['leaf'] not in m['name'] and ('branches' in m['name']) == (mat == 'branches')); pic = lambda q: str(Path(scans) / scan / d['images'][d['textures'][q['index']]['source']]['uri'])
     c, n = (cv2.resize(read(pic(q)), (SIZE, SIZE), interpolation=cv2.INTER_AREA) for q in (m['pbrMetallicRoughness']['baseColorTexture'], m['normalTexture'])); c = linear(c).astype(np.float32); g = (c @ np.float32([.3, .59, .11]))[..., None]; c = (g / g.mean()) ** .55 * .17 * np.float32([1.04, 1., .93]) * (.8 + .2 * c / np.maximum(g, 1e-4)) if coat else c; return colour_chain(c.astype(np.float32), np.ones((SIZE, SIZE), np.float32)), normal_chain((unit(n * 2 - 1))[..., :2].astype(np.float32))
 
 

@@ -1,7 +1,8 @@
 """Four more scans for the ground, appended to the sixteen of scans.bin. All of Poly Haven, CC0.
   16 KARST, 17 SHELF   two hillsides of bare rock flown over with a drone, ninety metres each. Not their colours are kept but what they know:
                        where rock ends and earth begins, how high every block and ledge stands out, its cracks and its grain
-  18 FACE              the cliff of litice.py unrolled into a sheet that repeats, for walls that are too large for pieces
+  18 FACE              a bedded marble cliff, cracked into blocks, its ochre taken out: for walls that are too large for pieces, and as a skin of
+                       cracks over the pieces of litice.py, which the sea has worn round
   19 TAR               old asphalt with its chippings
    py -3.12 tools/karta/tlo.py bin/data/wild [SCANS]      writes scans.bin and scans.json anew and keeps the old ones in izvor/"""
 from pathlib import Path
@@ -11,7 +12,7 @@ import cv2
 from scipy import ndimage as ndi
 from bc import colour_chain, linear, normal_chain
 from store import Pack
-from litice import fetch as fetch_model, gather, load, say, shadow, smooth_normals, unit, weld
+from litice import say, unit
 
 SIZE = 2048
 ease = lambda a, b, v: np.clip((v - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((v - a) / (b - a), 0, 1))
@@ -48,24 +49,11 @@ def hillside(scan):
     return np.dstack([field, np.clip(grain * .42, 0, 1), dry]).astype(np.float32), n, height.astype(np.float32)
 
 
-def sheet(base, side=14.4, over=1.4):
-    """Two rows of the cliff, one above the other, seen straight on. Where they meet themselves and each other the stone that stands out wins."""
-    p, t, i, diff, norm, _ = load(base); px = SIZE / side; o = int(over * px); w, h = SIZE + o, SIZE // 2 + o; rows = []
-    for x0 in (-18.3, 2.9 - over):
-        y0 = .55; keep = (p[:, 0] > x0 - .2) & (p[:, 0] < x0 + side + over + .2); f = i[keep[i].all(1)]; used, f = np.unique(f, return_inverse=True); f = f.reshape(-1, 3); q, uv = p[used].astype(np.float64), t[used]; v, j, back = weld(q, f); fine = smooth_normals(v, j)[back]
-        S = np.column_stack([(q[:, 0] - x0) * px, h - (q[:, 1] - y0) * px, q[:, 2]]); zb = np.full((h, w), -1e9); hit = np.full((h, w), -1, np.int64); bu = np.zeros((h, w), np.float32); bv = np.zeros((h, w), np.float32); shadow(S, f, zb, hit, bu, bv)
-        L = np.zeros((h, w, 5), np.float32); gather(hit, bu, bv, f, np.column_stack([uv, fine]).astype(np.float32), L); ok = hit >= 0; look = lambda a: cv2.remap(a, (L[..., 0] * a.shape[1] - .5).astype(np.float32), (L[..., 1] * a.shape[0] - .5).astype(np.float32), cv2.INTER_AREA)
-        e1, e2 = q[f[:, 1]] - q[f[:, 0]], q[f[:, 2]] - q[f[:, 0]]; d1, d2 = uv[f[:, 1]] - uv[f[:, 0]], uv[f[:, 2]] - uv[f[:, 0]]; det = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]; det = np.where(np.abs(det) < 1e-14, 1e-14, det)[:, None]; T = unit((e1 * d2[:, 1:] - e2 * d1[:, 1:]) / det); B = unit((e1 * d2[:, :1] - e2 * d1[:, :1]) / det)
-        m = look(norm).astype(np.float32) / 127.5 - 1; at = np.maximum(hit, 0); n = unit(T[at] * m[..., :1] + B[at] * m[..., 1:2] + L[..., 2:] * m[..., 2:]); n[..., 2] = np.maximum(n[..., 2], .25); c = linear(look(diff).astype(np.float32) / 255); z = np.where(ok, zb, 0)
-        if not ok.all(): _, (a, b) = ndi.distance_transform_edt(~ok, return_indices=True); c, n, z = c[a, b], n[a, b], z[a, b]
-        z = z - ndi.gaussian_filter(z, 2.2 * px); rows.append((np.dstack([c, unit(n)]).astype(np.float32), z.astype(np.float32))); say('row from', x0, 'missing', round(float((~ok).mean()), 4))
-    def join(a, b, axis):
-        """The end of a laid over the beginning of b."""
-        (A, za), (B, zb_) = a, b; A, B, za, zb_ = (np.moveaxis(v, axis, 0) for v in (A, B, za, zb_)); k = np.linspace(0, 1, o)[:, None]; s = ease(.28, .72, k + .55 * (zb_[:o] - za[-o:]) * np.clip(4 * k * (1 - k), 0, 1)); mix = np.concatenate([A[-o:] * (1 - s[..., None]) + B[:o] * s[..., None], B[o:]]); z = np.concatenate([za[-o:] * (1 - s) + zb_[:o] * s, zb_[o:]]); return np.moveaxis(mix, 0, axis), np.moveaxis(z, 0, axis)
-    cut = lambda r, a, n: tuple(np.take(v, range(n), axis=a) for v in r); rows = [cut(join(r, r, 1), 1, SIZE) for r in rows]; half = SIZE // 2; A, B = rows
-    top, low = cut(join(B, A, 0), 0, half), cut(join(A, B, 0), 0, half); M, z = np.concatenate([top[0], low[0]]), np.concatenate([top[1], low[1]]); c, n = M[..., :3], unit(M[..., 3:])
-    l = c @ np.array([.2126, .7152, .0722], np.float32) + 1e-4; c = c * ((l.mean() / blur(l, 190)) ** .6)[..., None]; c *= .205 / (c @ np.array([.2126, .7152, .0722], np.float32)).mean(); lo, hi = np.percentile(z, (1, 99)); say('face, relief', round(float(hi - lo), 2), 'm')
-    return np.clip(c, 0, 1), n, np.clip((z - lo) / (hi - lo), 0, 1)
+def fissured(scan, side):
+    """A bedded face cracked into blocks, seen straight on. Its ochre goes: the limestone of this coast is grey, and where water runs black."""
+    c, n, h = scan; w = np.array([.2126, .7152, .0722], np.float32); l = c @ w + 1e-4; l = l * (l.mean() / blur(l, 300)) ** .55 * (l.mean() / blur(l, 46)) ** .50; c = c * (l / (c @ w + 1e-4))[..., None]; c = l[..., None] + (c - l[..., None]) * .30; c *= .205 / l.mean()
+    h = h - .55 * blur(h, 300); lo, hi = np.percentile(h, (1, 99)); h = np.clip((h - lo) / (hi - lo), 0, 1); say('fissured, height', np.percentile(h, [10, 50, 90]).round(2).tolist())
+    return np.clip(c, 0, 1).astype(np.float32), n, h.astype(np.float32)
 
 
 def tar(scan):
@@ -78,12 +66,12 @@ def main(folder, scans):
         if not (keep / f'scans.{end}').exists(): shutil.copy2(folder / f'scans.{end}', keep / f'scans.{end}')
     db = json.loads((keep / 'scans.json').read_bytes()); raw = np.memmap(keep / 'scans.bin', np.uint8, 'r'); get = lambda r: np.asarray(raw[r[0]:r[0] + r[1]])
     if db['textures']['ground']['layers'] != 16: raise SystemExit('izvor/ içinde on altı katmanlı scans dosyaları beklenir.')
-    new = [hillside(fetch('rocky_terrain_03', scans)), hillside(fetch('rocky_terrain', scans)), sheet(fetch_model('coastal_cliff_02', scans)), tar(fetch('asphalt_04', scans))]
+    new = [hillside(fetch('rocky_terrain_03', scans)), hillside(fetch('rocky_terrain', scans)), fissured(fetch('marble_cliff_06', scans), 8.1), tar(fetch('asphalt_04', scans))]
     if PREVIEW:
         for k, (c, n, h) in zip((16, 17, 18, 19), new): cv2.imwrite(f'{PREVIEW}/tlo{k}.png', np.hstack([np.clip(255 * (c if k < 18 else c ** (1 / 2.2))[..., ::-1], 0, 255), np.repeat(h[..., None] * 255, 3, 2), (n[..., ::-1] * .5 + .5) * 255]).astype(np.uint8))
     P = Pack(str(folder / 'yeni'), 'scans'); more = {'ground': [colour_chain(c.astype(np.float32), h.astype(np.float32)) for c, _, h in new], 'groundNormal': [normal_chain(n[..., :2]) for _, n, _ in new]}
     for name, t in db['textures'].items(): P.texture(name, t['format'], t['w'], t['h'], [[get(l) for l in mips] for mips in t['levels']] + more.get(name, []), t['dim'])
-    P.db['spans'] = db['spans'] + [46., 52., 14.4, 4.]; P.close()
+    P.db['spans'] = db['spans'] + [46., 52., 8.1, 4.]; P.close()
     for end in ('bin', 'json'): os.replace(folder / 'yeni' / f'scans.{end}', folder / f'scans.{end}')
     (folder / 'yeni').rmdir(); say('done')
 

@@ -105,7 +105,7 @@ fn atmos(d: vec3f) -> vec3f {
   col += GLOW * (pow(mu, 5.0) * 0.1 + pow(mu, 28.0) * 0.24 + pow(mu, 220.0) * 0.6);
   // By day: deep blue overhead, no poster paint, paler with every step down, and the last few degrees white with the haze that
   // aerial() lays over the land. The sky round the sun is bright far out, the one across from it deeper.
-  let grey=dot(ZEN,vec3f(.26,.58,.16)); let deep=mix(ZEN,vec3f(grey)*vec3f(.50,1.,1.82),.55)*mix(.90,1.16,side);
+  let grey=dot(ZEN,vec3f(.26,.58,.16)); let deep=mix(ZEN,vec3f(grey)*vec3f(.66,1.,1.62),.62)*mix(1.50,1.62,side);
   let pale=mix(rim,vec3f(dot(rim,vec3f(.3,.5,.2)))*vec3f(.92,1.,1.09),.50);
   let daylightSky=mix(mix(deep,rim*vec3f(.72,.86,.98),pow(1.0-h,3.1)*.92),pale*1.04,exp(-h*11.0)*.80)
     +GLOW*(pow(mu,4.0)*.055+pow(mu, 18.0) * .14 + pow(mu, 210.0) * .6);
@@ -115,6 +115,8 @@ fn atmos(d: vec3f) -> vec3f {
 // The dome was marched once, in the light of one evening. What the sun gave a cloud then is warm, what the sky gave it is blue: that
 // tells the two apart again. The second knows how high a place lies and how deep in a fold, the first which side is which. So the
 // clouds can be lit anew by the sun of this hour: white tops at noon over grey flat bases, a golden flank at either end of the day.
+/** The thinnest veils were smeared up the dome by the march. They stay, as a breath, and the towers keep a firm edge. */
+fn cloudShare(c:vec4f) -> f32 {return c.a*mix(.25,1.,smoothstep(.10,.52,c.a));}
 fn cloudLit(c:vec4f,d:vec3f) -> vec3f {
   if(c.a<.002){return vec3f(0.);}
   let L=solar.sun.xyz; let warm=max(0.,.206*c.r-.188*c.b)/c.a; let sky=max(0.,2.5*c.b/c.a-3.59*warm);
@@ -133,7 +135,7 @@ fn cloudLit(c:vec4f,d:vec3f) -> vec3f {
   o=mix(o,atmos(normalize(vec3f(d.x,max(d.y,.02),d.z))),far);
   let lum=dot(c.rgb,vec3f(.26,.62,.12))/c.a;
   o=mix(o,vec3f(.013,.026,.060)*(lum/(.42+lum)),solar.phase.x);
-  return mix(o,vec3f(.19,.235,.293)*(lum/(.54+lum))*(1.-.91*solar.phase.x),solar.weather.x)*c.a;
+  return mix(o,vec3f(.19,.235,.293)*(lum/(.54+lum))*(1.-.91*solar.phase.x),solar.weather.x)*cloudShare(c);
 }
 
 // Optical depth along a segment of an exponential atmosphere.
@@ -163,7 +165,7 @@ fn airDepth(cam:vec3f,wp:vec3f,dist:f32)->vec3f {
   let marine=.00005*light*(1.-humid)*columnDensity(h0,h1,175.);
   // The haze of a warm day fills the basins and the shore and thins out towards the ridges: every chain of hills stands
   // a shade paler than the one before it, while two summits still see each other clearly.
-  let basin=mix(.00025,.00008,humid)*light*columnDensity(h0,h1,460.);
+  let basin=mix(.00025,.00008,humid)*mix(.50,1.,smoothstep(260.,2200.,path))*light*columnDensity(h0,h1,460.);
   let salt=path*(mix(.000012,.000034,humid)*columnDensity(h0,h1,1480.)+marine+basin);
   let fog=max(0.,solar.phase.z-.44*solar.weather.x);
   var water=path*.0062*fog*(.26+.74*columnDensity(h0,h1,820.));
@@ -291,7 +293,7 @@ fn domeUV(d: vec3f) -> vec2f {
 }
 fn skyWithClouds(d: vec3f, dome: texture_2d<f32>, s: sampler, lod: f32) -> vec4f {
   let c = textureSampleLevel(dome, s, domeUV(cloudRay(d)), lod);
-  var base=atmos(d)*(1.-c.a)+cloudLit(c,d);
+  var base=atmos(d)*(1.-cloudShare(c))+cloudLit(c,d);
   if(solar.zen.w>.001){
     let breakLight=pow(max(0.,dot(d,SUN)),14.);
     let blue=vec3f(.082,.117,.193)*(1.-.91*solar.phase.x);

@@ -339,16 +339,24 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
   let facet=turned*select(-1.,1.,dot(turned,frame.eye.xyz-wp)>0.)/max(length(turned),1e-12);
   // Blend the relief normal into the coarse slope before its samples disappear at 150 m.
   let body_=mix(facet,skin,frame.relief.x*(1.-smoothstep(88.,137.,dist)));
+  // Which way the ground really lies here, raised stones and banks with it: by this a scan is laid on from above or from the side.
+  let lie=normalize(mix(N,body_,.8*frame.relief.x*(1.-smoothstep(88.,137.,dist))));
   // The net knows a block only from a hand's breadth to the next: without a ragged seam rock and turf would meet along its triangles.
   var seamy=0.; if(dist<70.){let crumb=textureSampleGrad(noiseMap,smp,p/1.37+wp.y*.31,dx/1.37,dy/1.37); let bit=textureSampleGrad(noiseMap,smp,p.yx/.41+wp.y*.83,dx.yx/.41,dy.yx/.41); seamy=((crumb.x-.5)*2.6+(crumb.y-.5)*1.3+(bit.z-.5)*1.5)*smoothstep(70.,30.,dist);}
   let upright=smoothstep(1.05,1.95,length(body_.xz)/max(abs(body_.y),.05)+seamy)*frame.relief.x*(1.-smoothstep(310.,430.,dist));
   let slope=max(sqrt(max(0.,1.-N.y*N.y))/max(.05,N.y),upright*1.9);
   // Rubble and undergrowth lie in tongues, never in the four metre squares they are kept in.
   let lay=textureSampleGrad(layMap,edgeSmp,pastureUV(p),dx/LAND,dy/LAND).xy;
-  let near2=textureSampleGrad(noiseMap,smp,p/5.9,dx/5.9,dy/5.9);
+  var near2=textureSampleGrad(noiseMap,smp,p/5.9,dx/5.9,dy/5.9);
+  // On a steep bank the patches of turf, earth and moss are cut from the side too: read from above they would run down it as stripes.
+  let aslant=smoothstep(.55,1.05,slope)*smoothstep(240.,150.,dist);
+  if(aslant>.01){
+    let across=select(vec2f(wp.x,-wp.y),vec2f(wp.z,-wp.y),abs(lie.x)>abs(lie.z)); let ax=select(vec2f(dx3.x,-dx3.y),vec2f(dx3.z,-dx3.y),abs(lie.x)>abs(lie.z)); let ay=select(vec2f(dy3.x,-dy3.y),vec2f(dy3.z,-dy3.y),abs(lie.x)>abs(lie.z));
+    near2=mix(near2,textureSampleGrad(noiseMap,smp,across/5.9+.41,ax/5.9,ay/5.9),aslant);
+  }
   let ragged=(near2.x-.5)*.62+(near2.y-.5)*.34+(n3.z-.5)*.3;
   let duff=smoothstep(.24,.66,lay.y+ragged*.8)*smoothstep(1.02,.66,slope)*smoothstep(1700.,1350.,wp.y);
-  let rubble=smoothstep(.16,.62,lay.x+ragged*.66);
+  var rubble=smoothstep(.16,.62,lay.x+ragged*.66);
   let soil=eco.x; let flow=eco.y; let wood=eco.z; let dolomite=eco2.y; let lush=clamp(eco2.z+(n2.x-.5)*.5+.26*lay.y,0.,1.);
   let high=smoothstep(880.,1420.,wp.y+260.*(n1.y-.5));
 
@@ -359,7 +367,9 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
   // How much rock a place has is a matter of the survey, where exactly it comes through one of the scanned hillsides.
   let bony=karst(n1,n2,n3,slope,soil,wp.y,lush,forest); let px_=max(length(dx),length(dy));
   var bone=Bones(vec4f(0.,.42,.5,0.),vec2f(0.)); if(bony>.02){bone=bonesOf(p,dx,dy);}
-  let stony=boned(bone.v.x,bony,mix(.055,.48,smoothstep(.02,.55,px_)));
+  // Beside a road the grader and the wheels have broken the pavement of the hill: no smooth slab there, but its rubble.
+  let shoved=select(0.,1.-smoothstep(.5,2.7,lane.off+(n3.x-.5)*2.2+(n3.w-.5)*1.4),lane.kind<=5u);
+  let stony=boned(bone.v.x,bony,mix(.055,.48,smoothstep(.02,.55,px_)))*(1.-.93*shoved); rubble*=1.-.85*shoved;
   // Under a sheer face, a litter of leaves or a sheet of rubble nobody sees the turf: leave it out.
   // Below a thousand metres, where it rains, rock needs a steeper wall to show.
   let mild=smoothstep(950.,350.,wp.y)*(.04+.24*smoothstep(.35,.75,lush));
@@ -367,10 +377,10 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
   let turfed=!sheer&&max(stony,forest)<.94;
   var base=Sample(STONE*.5,.35,vec3f(0.,0.,1.));
   if(turfed){
-  base=ground(MEADOW,p,dx,dy,dist,n3.x);
+  base=drape(MEADOW,wp,lie,dx3,dy3,dist,n3.x,1.);
   base.c*=meadowTint(n2,lush);
   if(dry>.01){
-    let d=ground(DRY,p,dx,dy,dist,n3.x);
+    let d=drape(DRY,wp,lie,dx3,dy3,dist,n3.x,1.);
     base=blendTwo(base,Sample(d.c*HAY,d.h,d.n),dry*.74);
   }
   if(high>.01){
@@ -397,17 +407,18 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     base.c*=mix(1.,.80+.36*smoothstep(.15,.75,sod_.z),tufted); base.c=mix(base.c,dot(base.c,vec3f(.3,.59,.11))*vec3f(.60,.66,.44),herb*.62*tufted);
   }
   // Blades stand on it nearby: their own shade falls on the turf.
-  base.c*=mix(.58,1.,max(smoothstep(18.,120.,dist),smoothstep(.45,.85,slope)));
+  base.c*=mix(.76,1.,max(smoothstep(18.,120.,dist),smoothstep(.45,.85,slope)));
+  base.c=strawed(base.c,.86*parched(p,lush,wp.y)*(1.-.5*forest));
   let grey=dot(base.c,vec3f(.3,.59,.11));
   base.c=sward(mix(vec3f(grey)*vec3f(1.05,1.,.82),base.c,.60),wp.y);
   // Terra rossa: the red earth lies in the hollows and shows between the tufts.
   let red=clamp(smoothstep(.54,.78,n2.x*.45+n3.z*.55+.22*smoothstep(.25,.8,soil)-.14*lush+(bone.v.z-.5)*.5*bony),0.,1.)*(1.-high*.8)*smoothstep(.75,.35,slope);
-  if(red>.01){var r=redSoil(p,dx,dy,n3); r.c*=EARTH*(.8+.4*n2.z)*(1.-.62*smoothstep(.09,.20,r.c.g)); r.c=mix(r.c,dot(r.c,vec3f(.45,.4,.15))*vec3f(1.42,.94,.66),.55); base=blendTwo(base,r,red*.66*(1.-.75*smoothstep(.2,.5,wood)));}
+  if(red>.01){var r=redSoil(p,dx,dy,n3); r.c*=EARTH*(.8+.4*n2.z)*(1.-.62*smoothstep(.09,.20,r.c.g)); r.c=mix(r.c,dot(r.c,vec3f(.45,.4,.15))*vec3f(1.42,.94,.66),.55); base=blendTwo(base,r,red*.48*(1.-.75*smoothstep(.2,.5,wood)));}
   }
   if(forest>.01&&!sheer&&stony<.94){
     let conifer=smoothstep(520.,700.,wp.y+190.*(n1.x-.5));
-    var f=ground(LEAVES,p,dx,dy,dist,n3.x);
-    if(conifer>.02){f=blendTwo(f,ground(NEEDLE,p,dx,dy,dist,n3.x),conifer);}
+    var f=drape(LEAVES,wp,lie,dx3,dy3,dist,n3.x,1.);
+    if(conifer>.02){f=blendTwo(f,drape(NEEDLE,wp,lie,dx3,dy3,dist,n3.x,1.),conifer);}
     f.c*=mix(vec3f(.72,.74,.68),vec3f(.68,.70,.60),conifer);
     // The year's leaves come down copper and rot to brown by the end of winter.
     // Before autumn only the bleached rest of the last one lies about.
@@ -423,39 +434,52 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     }
     base=blendTwo(base,f,forest);
   }
+  // Between the tufts of a dry slope lies what the winter brought down: chips of stone, bleached leaves, twigs.
+  if(dist<95.&&!sheer&&stony<.9&&forest<.9){
+    let amount=smoothstep(.38,.60,near2.w*.42+near2.y*.30+n3.y*.18+.34*smoothstep(.15,.55,slope)+.16*bony)*(1.-.75*forest)*(1.-.8*lush*lush)*smoothstep(95.,55.,dist);
+    if(amount>.02){
+      var q=drape(SCREE,wp,lie,dx3,dy3,dist,n3.y,.82); q.c*=STONE*.80; let brown=drape(LEAVES,wp,lie,dx3,dy3,dist,n3.x,1.15);
+      q.c=mix(q.c,mix(vec3f(dot(brown.c,vec3f(.3,.59,.11))),brown.c,.42)*vec3f(.94,.84,.64),smoothstep(.66,.42,q.h+(near2.x-.5)*.5)); q.n=normalize(q.n+brown.n*.5);
+      base=blendTwo(base,q,amount*.66);
+    }
+  }
   // ---- stones: the bone of the hill comes through the turf
   if(bony>.02&&!sheer){
     // Between the blocks lies what broke off them, in red earth.
     let chips_=bony*smoothstep(.42,.66,near2.z*.55+n3.w*.45)*smoothstep(.16,.5,bone.v.x)*(1.-.8*forest);
-    if(chips_>.02&&stony<.96){var q=ground(SCREE,p,dx,dy,dist,n3.y); q.c*=STONE*(.66+.3*n2.z); q.c=mix(q.c,vec3f(.17,.125,.08)*(.7+.6*near2.y),.55*smoothstep(.52,.30,q.h)); base=blendTwo(base,q,chips_*.72);}
+    if(chips_>.02&&stony<.96){var q=drape(SCREE,wp,lie,dx3,dy3,dist,n3.y,1.); q.c*=STONE*(.66+.3*n2.z); q.c=mix(q.c,vec3f(.17,.125,.08)*(.7+.6*near2.y),.55*smoothstep(.52,.30,q.h)); base=blendTwo(base,q,chips_*.72);}
   }
   if(stony>.01&&!sheer){
     let far=smoothstep(60.,260.,dist);
     // The skin of the rock is the weathered cliff itself, the cracked slab under it holds up at arm's length.
-    var s=drape(CUTFACE,wp,N,dx3,dy3,dist,n3.x,.46);
-    if(dist<240.){let slab=drape(BOULDER,wp,N,dx3,dy3,dist,n3.x,1.25); s=Sample(mix(s.c,slab.c*.43,.30+.34*smoothstep(.40,.62,n3.z)),mix(s.h,slab.h,.4),s.n*vec3f(.75,.75,1.)+slab.n*vec3f(.6,.6,0.));}
+    var s=drape(CUTFACE,wp,lie,dx3,dy3,dist,n3.x,.66); s.c*=1.14;
+    if(dist<240.){let slab=drape(BOULDER,wp,lie,dx3,dy3,dist,n3.x,1.25); let worn=.10+.40*smoothstep(.44,.62,n3.z); s=Sample(mix(s.c,slab.c*.43,worn),mix(s.h,slab.h,worn),s.n*vec3f(1.05,1.05,1.)+slab.n*vec3f(.6,.6,0.));}
     let tilt=smoothstep(.34,.66,slope+.22*(n3.y-.5)+.2*(n2.y-.5));
     let fan=tilt*max(smoothstep(780.,1050.,wp.y+200.*(n1.y-.5)),smoothstep(.60,.70,n2.y*.55+n3.w*.45)*.6);
-    if(fan>.01){var chips=blendTwo(drape(TRACK,wp,N,dx3,dy3,dist,n3.x,1.6),drape(TALUS,wp,N,dx3,dy3,dist,n3.x,.62),.55+.6*(n3.y-.5)); chips.c*=STONE*.9; s=blendTwo(s,chips,fan*.8);}
+    if(fan>.01){var chips=blendTwo(drape(TRACK,wp,lie,dx3,dy3,dist,n3.x,1.6),drape(TALUS,wp,lie,dx3,dy3,dist,n3.x,.62),.55+.6*(n3.y-.5)); chips.c*=STONE*.9; s=blendTwo(s,chips,fan*.8);}
     let close=smoothstep(38.,9.,dist);
     if(close>.01){
-      let grain=drape(CLIFF,wp,N,dx3,dy3,dist,n3.x,.47); let k=close*.8;
+      let grain=drape(CLIFF,wp,lie,dx3,dy3,dist,n3.x,.47); let k=close*.8;
       s.c*=mix(vec3f(1.),clamp(grain.c/vec3f(.446,.440,.412),vec3f(.35),vec3f(1.6)),k); s.n+=vec3f(grain.n.xy*k*.9,0.);
     }
     // cracks and blocks of the hillside: dark at the foot of each, pale along its upper edge
-    s.c*=pow(clamp(bone.v.y*2.38,.30,1.8),.85)*mix(.58,1.,smoothstep(.46,.72,bone.v.x+(bony-.60)*.5))*(.90+.26*bone.v.w)*(.84+.32*n2.z);
+    let afar=smoothstep(14.,48.,dist);
+    s.c*=pow(clamp(bone.v.y*2.38,.20,1.7),mix(.80,1.25,afar))*mix(mix(.56,.40,afar),mix(.98,1.06,afar),smoothstep(.44,.68,bone.v.x+(bony-.60)*.5))*(.90+.26*bone.v.w)*(.84+.32*n2.z);
+    // A few steps off, the blocks of the hillside show as what they are: each with its own face to the light and its own shade at the foot.
+    let blocky=smoothstep(22.,70.,dist)*smoothstep(900.,300.,dist);
+    if(blocky>.01){let b=drape(CUTFACE,wp,lie,dx3,dy3,dist,n3.x+.37,1.9); s.c*=mix(1.,clamp(dot(b.c,vec3f(.30,.59,.11))*4.9,.18,1.55),.80*blocky); s.n+=vec3f(b.n.xy*1.5*blocky,0.);}
     s.c*=mix(vec3f(1.),vec3f(1.05,.985,.90),smoothstep(.4,.65,n3.x*.5+n2.w*.5))*mix(vec3f(1.),vec3f(.97,.98,1.02),dolomite);
     s.c=mix(s.c,mix(vec3f(.085,.082,.046),vec3f(.10,.098,.072),near2.w),smoothstep(.60,.74,near2.x*.5+near2.y*.3+.2*lush)*.42*(1.-far));          // moss and grey lichen
-    s.n=vec3f(s.n.xy+bone.n*1.25,s.n.z);
+    s.n=vec3f(s.n.xy+bone.n*mix(1.7,2.3,afar),s.n.z);
     if(far>.01){
       let mesh=textureSampleGrad(noiseMap,smp,p/83.+.3,dx/83.,dy/83.);
       s.c=mix(s.c,mix(vec3f(.100,.095,.046),vec3f(.052,.066,.030),mesh.z),smoothstep(.45,.62,mesh.x*.6+mesh.y*.4+.10*lush)*smoothstep(1650.,1150.,wp.y)*far*.5);
     }
-    let edge=stony; base=Sample(mix(base.c*mix(1.,.72,smoothstep(0.,.5,edge)),s.c,edge),mix(base.h,.45+.5*bone.v.w,edge),mix(base.n,s.n,edge));
+    s.c=greyed(s.c)*.90; let edge=stony; base=Sample(mix(base.c*mix(1.,.72,smoothstep(0.,.5,edge)),s.c,edge),mix(base.h,.45+.5*bone.v.w,edge),mix(base.n,s.n,edge));
   }
   // Below an outcrop its own broken stone covers the turf, coarse at the foot and finer farther down, with earth in between.
   if(rubble>.01&&!sheer){
-    var q=ground(TALUS,p,dx,dy,dist,n3.x); let fine=ground(SCREE,p,dx,dy,dist,n3.y); q=blendTwo(q,fine,smoothstep(.62,.30,lay.x+(near2.w-.5)*.4));
+    var q=drape(TALUS,wp,lie,dx3,dy3,dist,n3.x,1.); let fine=drape(SCREE,wp,lie,dx3,dy3,dist,n3.y,1.); q=blendTwo(q,fine,smoothstep(.62,.30,lay.x+(near2.w-.5)*.4));
     q.c*=STONE*(.70+.30*n2.z)*mix(1.,mix(.46,1.08,smoothstep(.16,.56,q.h)),smoothstep(70.,20.,dist));
     q.c=mix(q.c,vec3f(.17,.135,.088)*(.7+.6*near2.y),.58*smoothstep(.50,.28,q.h+(near2.z-.5)*.4));
     base=blendTwo(base,q,rubble*.92);
@@ -595,9 +619,9 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     let cheek=normalize(vec3f(body_.x,0.,body_.z)+vec3f(1e-5,0.,0.)); face=normalize(mix(face,cheek,upright*smoothstep(.80,.50,abs(dot(cheek,face))))+vec3f(1e-5,0.,0.));
     let big=wall(CUTFACE,wp,face,dx3,dy3,WALL_BIG);
     let mid=wall(LEDGE,wp,face,dx3,dy3,WALL_MID);
-    var rc=mix(big.c*1.78,mid.c*.72,.08+.34*smoothstep(.35,.65,n2.y));
-    var rb=vec3f(big.n.xz*.8+mid.n.xz*.75,big.h);
-    var vertical=big.n.y*.8+mid.n.y*.75;
+    var rc=big.c*1.72*mix(1.,clamp(dot(mid.c,vec3f(.30,.59,.11))*2.2,.45,1.6),.55);
+    var rb=vec3f(big.n.xz*1.15+mid.n.xz*.7,big.h);
+    var vertical=big.n.y*1.15+mid.n.y*.7;
     if(dist<70.){
       let fine=wall(BOULDER,wp,face,dx3,dy3,1.45);                       // the cracked slab scan holds up at arm's length
       let k=.88*smoothstep(70.,20.,dist);
@@ -605,12 +629,19 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
       rb+=vec3f(fine.n.xz*k*1.3,0.);
       vertical+=fine.n.y*k*1.3;
     }
+    // Some hundred metres off those pictures melt into one grey. There the same broken stone is read again as large as the whole face: pillars, clefts, ledges with their own shade.
+    let apart=smoothstep(45.,190.,dist); var vast=vec3f(0.);
+    if(apart>.01){
+      let a=wall(CUTFACE,wp+vec3f(7.3,0.,-3.1),face,dx3,dy3,5.6); let g=clamp(dot(a.c,vec3f(.30,.59,.11))*4.9,.16,1.7); rc*=mix(1.,g,.92*apart); vast=vec3f(a.n.xz,a.n.y)*1.7*apart; rb.z=mix(rb.z,a.h,.6*apart);
+      if(dist>160.){let b=wall(CUTFACE,wp.xyz+vec3f(31.,11.,17.),face,dx3,dy3,15.); let k=smoothstep(160.,420.,dist); rc*=mix(1.,clamp(dot(b.c,vec3f(.30,.59,.11))*4.9,.22,1.6),.85*k); vast+=vec3f(b.n.xz,b.n.y)*1.6*k;}
+      rb+=vec3f(vast.xy,0.);
+    }
     // Slabs that lean back show their upper side, where a wall would only smear.
     let lean=smoothstep(.64,.82,min(min(N.y,real.y),abs(body_.y)));
     if(lean>.01){
       let slab=ground(BOULDER,p,dx,dy,dist,n3.x);
-      let split=flat(LEDGE,p,dx,dy,1.6,.6);
-      rc=mix(rc,mix(slab.c,split.c,.45)*.74,lean); rb=mix(rb,vec3f(slab.n.x+split.n.x*.6,slab.n.y+split.n.y*.6,slab.h),lean);
+      let split=flat(CUTFACE,p,dx,dy,.9,.6);
+      rc=mix(rc,mix(slab.c*.74,split.c*1.66,.62),lean); rb=mix(rb,vec3f(slab.n.x+split.n.x*.6,slab.n.y+split.n.y*.6,slab.h),lean);
       if(dist<70.){let grain=flat(CLIFF,p,dx,dy,.8,1.1); let k=.66*lean*smoothstep(70.,20.,dist); rc=mix(rc,rc*grain.c/vec3f(.446,.440,.412),k); rb+=vec3f(grain.n.xy*k*1.2,0.);}
     }
     // Flutes keep to clean faces, broad runnels from afar and finger-wide karren at arm's length.
@@ -633,19 +664,19 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     let recessed=1.-smoothstep(.16,.54,rb.z);
     let cavity=clamp(.40*bed_.y*laid+.22*recessed,0.,.48)*steep*resolved;
     rc*=mix(vec3f(1.),vec3f(.30,.35,.41),cavity);
-    vertical*=resolved*(1.-lean);
+    vertical=vertical*resolved*(1.-lean)+vast.z;
     // Ochre seeps and the black ink strokes that water leaves on a wall, here and there.
     let streak=textureSampleGrad(noiseMap,smp,vec2f((p.x-p.y)*.0125,wp.y*.0034),max(vec2f(abs(dx.x-dx.y)*.0125,0.),vec2f(.012,0.)),vec2f(0.,.012));
     let wall_=smoothstep(1.2,2.2,slope)*smoothstep(.40,.62,n2.w*.6+n3.w*.4);
     // Cooler weathered limestone in the joints, warm faces on the exposed shelves.
     let highDay=smoothstep(160.,500.,wp.y)*smoothstep(.12,.48,solar.sun.y);
-    rc*=mix(vec3f(1.),mix(vec3f(.72,.77,.829),vec3f(1.02,.99,.948),smoothstep(.28,.70,rb.z*.55+n2.y*.45)),highDay*.62);
+    rc*=mix(vec3f(1.),mix(vec3f(.72,.77,.829),vec3f(1.02,.99,.948),smoothstep(.28,.70,rb.z*.55+n2.y*.45)),highDay*.24);
     rc*=rockToneAt(wp,dolomite,n1.x-.5,n2.x-.5)*mix(vec3f(1.),vec3f(.42,.43,.45),smoothstep(.52,.68,streak.x)*wall_*.75)*mix(vec3f(1.),vec3f(1.04,.80,.55),smoothstep(.55,.72,streak.z)*wall_*.65);
     // Macro Dinaric geological stratification, talus aprons & subalpine klekovina at mid/far range.
     let macroShare=smoothstep(240.,1350.,dist);
     if(macroShare>.01){
       let mk=dinaricMacro(wp,slope,flow,dolomite,lush,dx3,dy3,n1,n2,n3);
-      rc=mix(rc,mix(rc,mk.c,.76)*mk.ao,macroShare);
+      rc=mix(rc,mix(rc,mk.c,.40)*mk.ao,macroShare);
       rb+=vec3f(mk.bump*macroShare*1.15,0.);
     }
     // Tufts and cushions along ledges and joints: from a distance the pale stone is meshed with olive and gold.
@@ -660,7 +691,7 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     rc*=mix(vec3f(1.),vec3f(.53,.54,.45),soilEdge*(.73+.4*hold.z));
     let rim=clamp((rock-.5+(rb.z-h)*.8)*mix(7.,2.6,soilEdge)+.5,0.,1.)*smoothstep(.0,.12,rock);
     let r=mix(rim,rock,max(smoothstep(25.,120.,dist),.45*soilEdge));
-    c=mix(c,rc,r); h=mix(h,rb.z,r);
+    c=mix(c,greyed(rc)*.88,r); h=mix(h,rb.z,r);
     bump=mix(bump,vec3f(rb.x,vertical+layerUp,rb.y),r);
   }
   // The depth of litter depends on the canopy and how much of the slope
@@ -705,13 +736,16 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
   }
   // ---- the off-road track: two wheel lines and a worn crown
   let px0=max(length(dx),length(dy));
-  if(worn*(1.-tame)>.02&&tame<.9){
+  if((worn+.3*shoved)*(1.-tame)>.02&&tame<.9){
     let dirt=lane.kind==5u; let packed=select(0.,wheelLines(lane),dirt);
     // Close by the stones stand up out of it: loose and coarse between the wheels, pressed in and dusty where they roll.
     var q=p; let deep=select(.030,mix(.050,.020,packed),dirt)*smoothstep(26.,15.,dist)*smoothstep(.50,.72,worn);
     if(deep>.002){let e=dig(TRACK,p,N,normalize(frame.eye.xyz-wp),solar.sun.xyz,deep,px0); q=e.p; dug=mix(1.,e.lit,smoothstep(.002,.012,deep));}
-    let t=ground(TRACK,q,dx,dy,dist,n3.x);
-    let edge=worn+(n3.x-.5)*.10+(t.h-h)*.20+(h-.5)*-.06;
+    var t=ground(TRACK,q,dx,dy,dist,n3.x);
+    // Where the gravel runs over the shoulder and down the bank, it is laid on from the side: read from above, every stone would be drawn out into a streak.
+    let bank=smoothstep(.93,.80,lie.y)*smoothstep(-.6,.1,lane.off);
+    if(bank>.01){let w=wall(TRACK,wp,normalize(vec3f(lie.x,0.,lie.z)+vec3f(1e-4,0.,0.)),dx3,dy3,1.); t=blendTwo(t,Sample(w.c,w.h,vec3f(w.n.xz,1.)),bank);}
+    let edge=worn+(n3.x-.5)*.10+(t.h-h)*.20+(h-.5)*-.06+select(0.,.30*shoved*smoothstep(.34,.58,near2.y*.6+near2.w*.4),lane.off>-.6);
     let crown=dirt&&abs(lane.u)<.78;
     let k=select(smoothstep(.60,.70,edge),smoothstep(.48,.79,edge),crown);
     // makadam: pale crushed limestone rolled into the earth of the place, which stays on the crown and the verge
@@ -719,7 +753,7 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     let clay=mix(vec3f(1.02,.92,.74)*dot(earth.c*EARTH,vec3f(.4,.4,.2)),earth.c*EARTH,smoothstep(.46,.68,n2.x*.5+n3.z*.5)*.85);
     let m1=textureSampleGrad(noiseMap,smp,p/6.7,dx/6.7,dy/6.7);
     let rolled=smoothstep(.60,.74,edge+(m1.y-.5)*.24)*mix(1.,.55,smoothstep(.46,.66,m1.x*.5+n3.y*.5)*(1.-packed));
-    let sorts=mix(vec3f(1.09,1.,.86),vec3f(.95,.98,1.01),smoothstep(.40,.62,near2.x*.5+m1.x*.5));
+    let sorts=mix(vec3f(1.03,1.,.93),vec3f(.95,.98,1.01),smoothstep(.40,.62,near2.x*.5+m1.x*.5));
     var tc=mix(clay*1.1,t.c*STONE*.90*sorts,clamp(rolled*(.46+.95*t.h),0.,1.))*(.82+.30*n2.x);
     // Mixed loam and broken limestone around a living tuft. The tyre
     // lines stay pale, even through a long section of grass.
@@ -729,7 +763,7 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
     }
     tc*=mix(1.,mix(.50,1.12,smoothstep(.12,.72,t.h)),smoothstep(60.,20.,dist)*(1.-.5*packed));
     // Dust: the wheels grind it and it settles in their lines.
-    tc=mix(tc,mix(vec3f(.36,.33,.275),vec3f(.31,.22,.145),smoothstep(.5,.7,n2.x))*(.86+.28*m1.z),.46*packed*f32(dirt));
+    tc=mix(tc,mix(vec3f(.355,.335,.300),vec3f(.335,.275,.215),smoothstep(.5,.7,n2.x))*(.86+.28*m1.z),.46*packed*f32(dirt));
     c=mix(c,tc,k); h=mix(h,t.h,k); dug=mix(1.,dug,k);
     bump=mix(bump,vec3f(t.n.x,0.,t.n.y)*mix(1.25,.7,packed),k);
     if(dirt){

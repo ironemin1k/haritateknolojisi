@@ -434,7 +434,7 @@ void Wild::Impl::strew(CommandEncoder& enc, double ppr, bool split) {
     d.layers[0] = {{.30f, split ? 38.f : 54.f, 0.f, 0.f}, {0.f, 1.f, 1.f, .75f}};
     d.layers[1] = {{.48f, 132.f, 0.f, 0.f}, {1.f, 20.f, 31.f, .55f}};
     d.layers[2] = {{.62f, 112.f, float(herbId("daisy")), 6.f}, {2.f, .6f, 1.35f, .32f}};
-    d.layers[3] = {{.40f, 64.f, float(herbId("nettle")), 7.f}, {3.f, .85f, 2.1f, .30f}};
+    d.layers[3] = {{.36f, 64.f, float(herbId("nettle")), 7.f}, {3.f, .85f, 2.1f, .30f}};
     d.layers[4] = {{1.25f, 165.f, float(herbId("fern1")), 2.f}, {4.f, .7f, 1.8f, .4f}};
     d.layers[5] = {{.80f, 105.f, float(herbId("moss7")), 4.f}, {5.f, .32f, 1.9f, .30f}};
     d.layers[6] = {{1.20f, 330.f, 0.f, 0.f}, {1.f, 88.f, 126.f, .45f}};

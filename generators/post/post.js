@@ -279,7 +279,7 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   let lo = min(m0, min(min(nw, ne), min(sw, se)));
   let hi = max(m0, max(max(nw, ne), max(sw, se)));
   let edge = smoothstep(0.1, 0.22, hi - lo);
-  col = max(col + clamp(col - blur, vec3f(-0.2), vec3f(0.2)) * 0.12 * (1.0 - edge), vec3f(0.0));
+  col = max(col + clamp(col - blur, vec3f(-0.2), vec3f(0.2)) * 0.05 * (1.0 - edge), vec3f(0.0));
   if (edge > 0.0) {
     var dir = vec2f(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se));
     dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((nw + ne + sw + se) * 0.03, 0.008)), vec2f(-6.0), vec2f(6.0)) * t;

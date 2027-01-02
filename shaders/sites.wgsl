@@ -285,6 +285,11 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
     let m=unpackNormal(textureSampleGrad(buildNormal,smp,v.uv,layer,ux,uy).xy);
     n=normalize(tx*m.x-ty*m.y+N*m.z);
     c*=.72+.56*grime.x;
+    // Walls of field stone were laid from what lay there: the grey of the hill, black in the joints, here and there a crust of yellow lichen.
+    if(v.layer<=1u){
+      let l=dot(c,vec3f(.3,.59,.11)); c=greyed(c)*.86*mix(.52,1.08,smoothstep(.07,.30,l));
+      let crust=textureSampleBias(noiseMap,smp,(v.wp.xz+v.wp.y*vec2f(.7,-.5))/1.7,frame.grain.x); c=mix(c,vec3f(.28,.185,.060)*(.5+2.2*l),smoothstep(.60,.72,crust.x*.6+crust.w*.4)*.55*clamp(N.y+.5,0.,1.)); c=mix(c,c*vec3f(.50,.52,.47),smoothstep(.54,.70,crust.y*.7+grime.y*.3)*.5);
+    }
     if(v.layer==5u){metal=.6;}
     if(v.layer==3u){
       // Fired by hand and laid over centuries: ochre, rose and brown side by side, new ones where the wind took the old, lichen on the shaded side.

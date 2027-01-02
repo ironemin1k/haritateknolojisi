@@ -72,8 +72,8 @@ fn turf(s:Site) -> f32 {
   let shore=smoothstep(.34,.42,s.eco2.w);
   let track=smoothstep(.58,.70,s.road+(s.n2.x-.5)*.2);
   let snow=smoothstep(.35,.5,coldAt(s.eco2.x,s.p.y)+(s.n2.x-.5)*.26);
-  loose=(1.-stony)*(1.-bed)*(1.-shore)*(1.-snow)*(1.-smoothstep(.68,.76,s.road+(s.n2.x-.5)*.1))*smoothstep(1.25,.85,s.slope);
-  return clamp((1.-stony)*(1.-wood*.64)*(1.-bed)*(1.-shore)*(1.-track)*(1.-snow),0.,1.);
+  loose=(1.-stony)*(1.-bed)*(1.-shore)*(1.-snow)*(1.-smoothstep(.72,.80,s.road+(s.n2.x-.5)*.1))*smoothstep(1.35,.95,s.slope);
+  return clamp((1.-stony)*(1.-wood*.50)*(1.-bed)*(1.-shore)*(1.-track)*(1.-snow),0.,1.);
 }
 fn show(lod:u32,kind:u32,id:u32,fade:u32) {
   let bucket=lod*strew.caps.z+kind; let cap=strew.caps.w;
@@ -140,7 +140,7 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
     let soil=turf(s);
     chance=max(smoothstep(.14,.62,soil),.55*under*smoothstep(.34,.60,patchy.z))*(1.-.82*rubble)*smoothstep(1660.,1420.,s.p.y);
     // Close by, single blades and short tufts stand on every bit of earth, thick in patches: no bank is bald beside a road.
-    if(layer==10u){chance=max(chance,loose*mix(.16,.74,smoothstep(.34,.60,patchy.y*.6+patchy.w*.4))*(1.-.5*rubble)*smoothstep(1660.,1420.,s.p.y));}
+    if(layer==10u){chance=max(chance,loose*mix(.42,.95,smoothstep(.34,.60,patchy.y*.6+patchy.w*.4))*(1.-.5*rubble)*smoothstep(1660.,1420.,s.p.y));}
     var special=0u; var grown=1.;
     if(crop==0){
       chance=max(chance,.46*shelf*smoothstep(.34,.64,s.n2.y));
@@ -181,7 +181,7 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
       root.p=mix(s.p,highGround-vec3f(0.,printAt(s.p.xz,1.).x,0.),smoothstep(9.,16.,s.dist));
     }
     // The blades are the undergrowth of the scanned tufts (tools/karta/trave.py), which stand out of them.
-    let tall=select(high*.66,1.,crop==1||crop==6||crop==5)*grown*(1.-.35*shelf);
+    let tall=select(high*.80,1.,crop==1||crop==6||crop==5)*grown*(1.-.35*shelf);
     let green=select(u32(lush*2030.),special,special>0u);
     // Ten height bits, ten seed bits and eleven colour bits. The spare
     // high bit records the source grid, not the moving camera's radius.
@@ -201,7 +201,7 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
   }else if(rule==3){ // taller tufts and weeds
     let sod_=turf(s);
     // Tufts stand thick where the soil is deep, and singly in every pocket of earth: along a road and between the stones they are most of what one sees.
-    chance=max(max(sod_*(.50+.48*smoothstep(.42,.66,s.n2.x)),loose*mix(.16,.62,smoothstep(.40,.62,patchy.y*.6+patchy.w*.4)))*smoothstep(1650.,1300.,s.p.y),.86*under*smoothstep(.30,.55,patchy.w));
+    chance=max(max(sod_*(.50+.48*smoothstep(.42,.66,s.n2.x)),loose*mix(.34,.88,smoothstep(.38,.60,patchy.y*.6+patchy.w*.4)))*smoothstep(1650.,1300.,s.p.y),.86*under*smoothstep(.30,.55,patchy.w));
     // Nettles and docks are guests. The grasses stand in companies, one of them at home here and another there.
     let guest=fract(r.y*31.7)<.13; let clan=fract(pick*.46+s.n2.y*1.9+s.n1.z*.7);
     kind+=u32(select(2.+floor(clan*(L.a.w-2.)),floor(pick*2.),guest));
@@ -218,9 +218,13 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
     let stony=smoothstep(.35,.8,s.slope)*smoothstep(1.2,.95,s.slope)*smoothstep(.05,.5,s.eco.x);
     let verge=smoothstep(.30,.5,s.road)*smoothstep(.80,.62,s.road);
     let bed=smoothstep(.6,.72,s.eco.y)+smoothstep(.33,.42,s.eco2.w);
-    chance=clamp(stony*.8+verge*.35+bed*.6+.03+shelf*.39,0.,1.)*(1.-s.eco2.x*.8);
+    chance=clamp(stony*.8+verge*.55+bed*.6+.05+shelf*.39,0.,1.)*(1.-s.eco2.x*.8);
     chance=max(chance,.94*rubble*(1.-s.eco2.x*.8));
-    if(g.z==8u){chance=max(rubble,.16*smoothstep(.5,.8,s.slope)+.20*bed);}      // the fines lie only where something bigger broke
+    // At the foot of every block lies what frost broke off it.
+    let seam=bonesAt(xz,.3).x; let forest_=smoothstep(.34,.70,s.eco.z+(s.n2.x-.5)*.42); let rocky=karst(textureSampleLevel(noiseMap,smp,xz/1730.,0.),s.n1,s.n2,s.slope,s.eco.x,s.p.y,lush,forest_);
+    let hem=1.-smoothstep(.03,.17,abs(seam+(rocky-.60)*.85-.46)); let fringe=hem*smoothstep(.12,.45,rocky)*(1.-.6*forest_);
+    chance=max(chance,fringe*.34); if(fringe>.3){size*=.62;}
+    if(g.z==8u){chance=max(max(rubble,fringe*.78),.16*smoothstep(.5,.8,s.slope)+.20*bed);}      // the fines lie only where something bigger broke
     if(s.road>.84){chance=0.;}
     kind+=u32(floor(pick*L.a.w));
   }

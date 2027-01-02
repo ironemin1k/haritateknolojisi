@@ -180,13 +180,19 @@ def compose(w):
     # ---- open karst between the outcrops: cushions of low scrub that caught a little earth among a few stones, never one alone
     p = scattered(rng, 8.5); p = p[w.free(p, .7, 1.9)]; v = w.site(p); drift = w.grain(p, 71.); k = rng.random(len(p)) < (.10 + .62 * smooth(.42, .60, drift[:, 1] * .65 + drift[:, 3] * .35)) * (1 - v['forest']) * smooth(.04, .3, v['bare'] + .3 * v['slope']) * smooth(1.15, .8, v['slope']) * smooth(1800, 1450, v['y']) * smooth(.6, .25, v['snow']) * (.22 + 1.3 * w.pocket(p, v['slope'], v['lush'])) * (1 + .9 * w.seen(p))
     p = p[k]; v = {a: b[k] for a, b in v.items()}; n = len(p); down = w.downhill(p); say('garrigue', n)
-    who = repeat(rng, n, 2, 5); r = rng.exponential(.95, len(who)); put('shrubs', p[who] + ray(rng.random(len(who)) * 2 * np.pi, r), bushes(w, rng, v, who), (.34 + .62 * rng.random(len(who)) ** 1.6) * (1.15 - .1 * r), .05, lean=.55)
+    who = repeat(rng, n, 2, 5); r = rng.exponential(.95, len(who)); put('shrubs', p[who] + ray(rng.random(len(who)) * 2 * np.pi, r), bushes(w, rng, v, who), (.46 + .78 * rng.random(len(who)) ** 1.5) * (1.15 - .1 * r), .05, lean=.55)
     who = repeat(rng, n, 1, 3, .62); put('rocks', p[who] + ray(angle(down)[who] + rng.vonmises(0, .9, len(who)), .7 + rng.exponential(.8, len(who))), pick(rng, len(who), blocks), .3 + .62 * rng.random(len(who)) ** 2, .09)
 
     # ---- the edge: a belt that steps down from the crowns to the grass, in tongues
     p = scattered(rng, 8.); p = p[w.free(p, .8, 3.4)]; v = w.site(p); near = w.at(ndi.gaussian_filter(w.wood, 3.), p); tongue = w.grain(p, 83.)
     edge = smooth(.05, .2, near) * smooth(.55, .32, v['wood']) * smooth(1., .7, v['slope']); k = rng.random(len(p)) < edge * smooth(.44, .60, tongue[:, 0]) * .85; p = p[k]; near = near[k]; v = {a: b[k] for a, b in v.items()}; say('edges', len(p))
     who = repeat(rng, len(p), 2, 5); r = rng.exponential(1.25, len(who)); put('shrubs', p[who] + ray(rng.random(len(who)) * 2 * np.pi, r), bushes(w, rng, v, who), (.72 + 1.1 * np.clip(near[who], 0, .6)) * rng.uniform(.75, 1.25, len(who)) / (1 + .16 * r), .05, lean=.55)
+
+    # ---- along the roads: a few trees in a row, then a gap. They stand as near as a car that leaves the road allows, and in the afternoon their shade lies across it
+    p = scattered(rng, 6.5); d, i = w.road.query(p, distance_upper_bound=24., workers=-1); i = np.minimum(i, len(w.s.mark) - 1); off = d - w.s.mark[i, 5]; k = (off > 7.9) & (off < 13.5) & (w.s.mark[i, 5] > 2.6); p, off = p[k], off[k]; p = p[w.free(p, .3, 7.5)]; v = w.site(p); row = w.grain(p, 173.)
+    k = rng.random(len(p)) < .62 * smooth(.40, .49, row[:, 0] * .7 + row[:, 3] * .3) * smooth(.40, .12, v['wood']) * smooth(.62, .34, v['slope']) * smooth(1350, 1000, v['y']) * (1 - .8 * v['bare']); p = p[k]; v = {a: b[k] for a, b in v.items()}; n = len(p); say('along the roads', n)
+    low, mid, high = (pick(rng, n, ids(*q)) for q in (('oak1', 'oak1', 'stonepine1', 'stonepine3', 'olive1', 'walnut'), ('oak2', 'oak2', 'oak1', 'walnut', 'ash', 'poplar'), ('oak2', 'ash', 'walnut', 'beech2', 'pine3'))); own = np.where(w.grain(p, 61.)[:, 2] > .5, low, np.roll(low, 1)); kind = np.where(v['y'] < 230, own, np.where(v['y'] < 620, mid, high))
+    put('trees', p, kind, rng.uniform(.62, 1.08, n), .05, rank=2., lean=.28)
     return {k: s.all() for k, s in out.items()}
 
 

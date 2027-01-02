@@ -138,7 +138,7 @@ fn skyFrag(wp: vec3f, cam: vec3f, dome: texture_2d<f32>, s: sampler, volume: tex
   let d = normalize(wp - cam);
   let ray=cloudRay(d);
   let c = domeSoft(domeUV(ray), dome, s);
-  let sky = vec4f(atmos(d) * (1.0 - c.a) + cloudLit(c,d), c.a);
+  let sky = vec4f(atmos(d) * (1.0 - cloudShare(c)) + cloudLit(c,d), c.a);
   // Shade the baked cumulus with the *current* sun elevation. A thin
   // backlit fringe runs on the sunward edge of the moving cloud deck.
   let noon=smoothstep(.19,.77,SUN.y);
@@ -158,7 +158,10 @@ fn skyFrag(wp: vec3f, cam: vec3f, dome: texture_2d<f32>, s: sampler, volume: tex
     let body=textureSampleLevel(volume,vs,feather,0.);
     let thread=textureSampleLevel(volume,vs,feather*vec3f(2.4,4.3,1.)+.09*body.gba,0.);
     let vapor=veil.a*.41+body.r*.31+thread.a*.19+body.g*.09;
-    let density=smoothstep(.494,.736,vapor)*smoothstep(.032,.237,d.y)
+    // Ice falls out of it in hairs, combed by the wind aloft. Without them the layer is a pale smear from the zenith to the hills.
+    let strand=textureSampleLevel(volume,vs,vec3f(drift*vec2f(.00015,.00068),.61)+.11*body.gba,0.);
+    let hair=textureSampleLevel(volume,vs,vec3f(drift*vec2f(.00042,.0027),.17)+.08*strand.gba,0.);
+    let density=1.5*smoothstep(.45,.70,vapor)*smoothstep(.40,.72,strand.a*.52+hair.g*.30+hair.a*.18)*smoothstep(.032,.237,d.y)
       *smoothstep(.39,.66,veil.g*.61+body.a*.39);
     let glow=pow(max(mu,0.),7.);
     let ice=mix(vec3f(.77,.836,.964),vec3f(1.14,.644,.358),dusk*(.54+.46*glow));
@@ -274,7 +277,9 @@ fn skyFrag(wp: vec3f, cam: vec3f, dome: texture_2d<f32>, s: sampler, volume: tex
         let mass=textureSampleLevel(volume,vs,uvw,0.);
         let fine=textureSampleLevel(volume,vs,uvw*3.85+mass.gba*.095+vec3f(0.,.0041*solar.wind.w,0.),0.);
         let erosion=abs(f-.5)*.44+.155*(fine.g-.5);
-        let density=smoothstep(.418,.675,mass.a*.78+mass.r*.22-erosion+.036*front);
+        // Torn at its rim like the cumulus above. A soft lump of this size hangs over the road like breath on a lens.
+        let torn=textureSampleLevel(volume,vs,uvw*12.7+fine.gba*.06,0.);
+        let density=smoothstep(mix(.545,.43,front),mix(.665,.675,front),mass.a*.78+mass.r*.22-erosion+.30*(fine.a-.5)+.17*(torn.a-.5)+.036*front);
         let optical=density*cover*(.26+.08*front);
         if(optical>.002){
           let sampleSun=textureSampleLevel(volume,vs,uvw+SUN*.053,0.);

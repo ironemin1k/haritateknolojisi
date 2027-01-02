@@ -24,6 +24,8 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
   let reach = min(dist, 900.0);
   let n2 = i32(airSteps);
   var glow = 0.0;
+  var open = 0.0;
+  var air = 0.0;
   var prev = 0.0;
   for (var i = 0; i < n2; i++) {
     let f = (f32(i) + j) / f32(n2);
@@ -32,7 +34,7 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
     prev = t;
     let q = cam + rd * t;
     // The haze lies in the lowest hundred metres of wherever one stands: a wood at a thousand metres has its beams as well as the shore.
-    let thick = exp(-max(q.y - max(cam.y - 12.0, 0.0), 0.0) / 90.0) + 0.16;
+    let thick = exp(-abs(q.y - max(cam.y - 12.0, 0.0)) / 90.0) + 0.12;
     var lit = 1.0;
     let east = q.x >= ${SPLIT.toFixed(1)};
     var sc = smat * vec4f(q, 1.0);
@@ -44,10 +46,15 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
     // exhaust and dust hang in the tunnel, so the light coming in at its mouth stands in the air
     let hang = 1.0 + 9.0 * (1.0 - daylight(q));
     glow += lit * thick * dt * hang;
+    open += lit * thick * dt;
+    air += thick * dt;
   }
   let g = 0.55;
   let ph = (1.0 - g * g) / (12.5663706 * pow(1.0 + g * g - 2.0 * g * mu, 1.5)) * 0.6 + 0.03;
-  var light = SUNCOL * vec3f(1.0, 0.94, 0.86) * glow * ph * 0.00038;
+  var light = SUNCOL * mix(vec3f(1.0, 0.94, 0.86), vec3f(0.88, 0.95, 1.05), smoothstep(0.25, 0.60, SUN.y)) * glow * ph * 0.00016;
+  // Where trunks and crowns cut the light into beams the air is seen at all: there it is full of dust and moisture. Over open land it stays clear.
+  let part = open / max(air, 0.001);
+  light *= 1.0 + 3.4 * smoothstep(0.02, 0.30, part * (1.0 - part) * 2.0) * exp(-dist / 420.0);
   // Closest approach of the view ray to the lighthouse beam. Clamp to the
   // scene depth so the light cannot cross the roofs, car or breakwater.
   let rel = cam-FARO;

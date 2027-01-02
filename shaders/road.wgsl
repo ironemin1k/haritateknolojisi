@@ -324,7 +324,7 @@ fn laid(r:Road,fu:f32) -> vec3f {
   let t=r.s/long+.31*sin(r.s/217.+way); let i=floor(t); let d=dice(i,way+5.); let before=dice(i-1.,way+5.);
   // Every third length lasts as long as its neighbour: otherwise the road would be striped like a flag.
   let a=select(d,before,d.w<.34); var age=most*(.30+.70*sqrt(a.x)); var tone=a.y;
-  if(r.kind>=2u&&a.z>.66&&r.half>2.6){let lane_=step(0.,r.u); if(lane_==step(.83,a.z)){age*=.34; tone=a.w;}}
+  if(r.kind>=2u&&a.z>.66&&r.half>2.6){let lane_=step(0.,r.u); if(lane_==step(.83,a.z)){age*=.62; tone=mix(tone,a.w,.5);}}
   // On a main road lorries wear out the outer lane. It is milled off and laid anew by itself, for a few hundred metres on one side, and the edge of that runs along with you.
   if(big){
     let t2=r.s/271.+.23*sin(r.s/463.+way*2.); let side=step(0.,r.u); let e=dice(floor(t2),way*3.+side*17.); let outer=smoothstep(-.5,.5,(abs(r.u)-4.52)/max(fu,.02));
@@ -368,15 +368,15 @@ fn asphalt(p:vec2f,dx:vec2f,dy:vec2f,r:Road,dist:f32) -> Paint {
   let lay=laid(r,fu); let modern=1.-lay.x;
   let worn=clamp(lay.x*1.08-.06+.34*(wide.x-.5)+.22*(cloud.z-.5),0.,1.);
   // New asphalt is black and even. Ten winters later the tar is gone from the top and the pale limestone in it shows.
-  var c=mix(mix(vec3f(.060,.061,.063),vec3f(.108,.106,.102),smoothstep(0.,.45,worn)),vec3f(.212,.204,.187),smoothstep(.38,1.,worn))*(.90+.20*cloud.y)*(.84+.32*lay.y);
+  var c=mix(mix(vec3f(.060,.061,.063),vec3f(.108,.106,.102),smoothstep(0.,.45,worn)),vec3f(.212,.204,.187),smoothstep(.38,1.,worn))*(.90+.20*cloud.y)*(.80+.26*lay.y)*vec3f(1.02,1.,.965);
   // Crushed stone in the binder, a finger wide: seen as grains near the wheels, as an even grey from ten metres on.
   if(close>.01){
     let px=max(length(dx),length(dy)); let a=chips(turn/.0125); let b=chips(p/.0068+7.); let big=smoothstep(.011,.004,px); let small=smoothstep(.006,.002,px);
     let chip=smoothstep(.05,.30,a.x)*(.55+.75*a.y); let fine=smoothstep(.05,.35,b.x)*(.6+.7*b.y);
     // The binder has worn off in some places and still covers the stones in others, or it would look like leather.
-    let shown_=smoothstep(.36,.66,coarse.y*.6+grit.w*.4); c*=mix(1.,mix(1.,.72+.46*chip,(.18+.62*shown_)*(.6+.5*worn))*mix(1.,.80+.32*fine,small*.7),big);
+    let shown_=smoothstep(.36,.66,coarse.y*.6+grit.w*.4); c*=mix(1.,mix(1.,.60+.72*chip,(.30+.60*shown_)*(.7+.4*worn))*mix(1.,.80+.32*fine,small*.7),big);
   }
-  c*=1.+(grit.x-.5)*.10*near+(coarse.z-.5)*mix(.10,.26,worn)+(coarse.y-.5)*.12+(cloud.w-.5)*.22*worn;
+  c*=1.+(grit.x-.5)*.22*near+(coarse.z-.5)*mix(.10,.26,worn)+(coarse.y-.5)*.12+(cloud.w-.5)*.22*worn;
   let scan=tarAt(p,dx,dy); let used=mix(1.,.62,modern);
   c*=mix(1.,clamp(scan.x,.25,2.2),used*mix(.85,1.,near));
   // Two dark ribbons of rubber in each lane, oil between them, dust where nobody drives: what a driver sees of a road is this and not its stones.

@@ -88,7 +88,7 @@ fn seaBed(p:vec2f) -> f32 {
 fn softSky(d:vec3f,spread:f32) -> vec3f {
   let t=normalize(cross(d,vec3f(.31,.12,.94))); let b=cross(d,t); var c=textureSampleLevel(cloudDome,smp,domeUV(cloudRay(d)),0.)*1.5;
   for(var i=0;i<7;i++){let a=f32(i)*2.39996+.6; let r=sqrt((f32(i)+.7)/7.)*spread; var q=d+(t*cos(a)+b*sin(a))*r; q.y=max(q.y,.01); c+=textureSampleLevel(cloudDome,smp,domeUV(cloudRay(normalize(q))),0.);}
-  c/=8.5; var base=atmos(d)*(1.-c.a)+cloudLit(c,d);
+  c/=8.5; var base=atmos(d)*(1.-cloudShare(c))+cloudLit(c,d);
   if(solar.zen.w>.001){let light=pow(max(0.,dot(d,solar.sun.xyz)),14.); let blue=vec3f(.082,.117,.193)*(1.-.91*solar.phase.x); base=mix(base,blue*(.92+c.a*.45)+solar.glow.xyz*light*.54,solar.zen.w*smoothstep(.025,.21,d.y));}
   return mix(base,solar.hor.xyz*mix(.94,1.10,smoothstep(0.,.16,d.y)),solar.phase.z*(1.-.62*smoothstep(.10,.62,d.y)));
 }
