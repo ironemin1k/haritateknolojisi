@@ -312,8 +312,48 @@ fn history(r:Road,p:vec2f,old_:f32,fu:f32,fs:f32,mottle:vec4f) -> vec4f {
     let c=floor(r.s/71.); let d=dice(c,way+3.); let at=r.s-c*71.-8.-d.y*52.; let skew=at+r.u*(d.z-.5)*.35+(mottle.x-.5)*.05; let wide=.26+.34*d.w;
     if(d.x<.42){let in_=1.-smoothstep(wide-fs,wide+fs,abs(skew)); o.w=max(o.w,in_*.85); o.y=max(o.y,stripe(abs(skew)-wide,.035,fs)*.8);}
     // Crocodile skin where the ground beneath gives way, mostly under the outer wheel.
-    let sick=smoothstep(.655,.76,mottle.w*.35+textureSampleLevel(noiseMap,smp,p/23.7,0.).x*.65+.10*smoothstep(1.6,.4,abs(-r.off-.9)));
-    if(sick>.01){let q=chips(p/.17); o.z=sick*(1.-smoothstep(.03,.10+fu*3.,q.x))*old_; o.x=max(o.x,sick*.10*old_);}
+    let sick=smoothstep(.69,.80,mottle.w*.35+textureSampleLevel(noiseMap,smp,p/23.7,0.).x*.65+.10*smoothstep(1.6,.4,abs(-r.off-.9)));
+    if(sick>.01){let q=chips(p/.17); o.z=sick*(1.-smoothstep(.02,.08+fu*3.,q.x))*old_*smoothstep(.060,.018,max(fu,fs)); o.x=max(o.x,sick*mix(.10,.22,smoothstep(.018,.060,max(fu,fs)))*old_);}
+  }
+  return o;
+}
+/** When a length of road was last laid: every hundred metres or so another year, here and there one lane alone. x age, 0 black and new, 1 worn down to the stone;
+    y its own tone; z how near the joint to the next length is. */
+fn laid(r:Road,fu:f32) -> vec3f {
+  let way=f32(r.way)+.5; let big=r.kind<=1u&&r.half>7.; let most=select(select(select(1.,.86,r.kind==3u),.74,r.kind==2u),.58,r.kind<=1u); let long=83.;
+  let t=r.s/long+.31*sin(r.s/217.+way); let i=floor(t); let d=dice(i,way+5.); let before=dice(i-1.,way+5.);
+  // Every third length lasts as long as its neighbour: otherwise the road would be striped like a flag.
+  let a=select(d,before,d.w<.34); var age=most*(.30+.70*sqrt(a.x)); var tone=a.y;
+  if(r.kind>=2u&&a.z>.66&&r.half>2.6){let lane_=step(0.,r.u); if(lane_==step(.83,a.z)){age*=.62; tone=mix(tone,a.w,.5);}}
+  // On a main road lorries wear out the outer lane. It is milled off and laid anew by itself, for a few hundred metres on one side, and the edge of that runs along with you.
+  if(big){
+    let t2=r.s/271.+.23*sin(r.s/463.+way*2.); let side=step(0.,r.u); let e=dice(floor(t2),way*3.+side*17.); let outer=smoothstep(-.5,.5,(abs(r.u)-4.52)/max(fu,.02));
+    let lane_=select(1.-outer,outer,e.y>.30); let new_=step(.46,e.x)*lane_; age=mix(age,select(age*.22,most*(.75+.45*e.w),e.x>.84),new_); tone=mix(tone,e.z,new_);
+  }
+  let f=t-i; return vec3f(age,tone,stripe(min(f,1.-f)*long,.05,.05));
+}
+/** Bitumen poured into the cracks: across the road where the cold tears it, along it where the wheels bend it. */
+fn poured(r:Road,p:vec2f,fu:f32,fs:f32,age:f32) -> f32 {
+  let way=f32(r.way)+.5; let w=textureSampleLevel(noiseMap,smp,vec2f(r.u/9.1+way*.37,r.s/17.3),4.6).xy-.5; let j=textureSampleLevel(noiseMap,smp,p/2.3,clamp(log2(max(fu,fs)*220.),3.2,8.)).xy-.5; var o=0.;
+  for(var n=0;n<2;n++){
+    let long=select(8.7,21.3,n==1); let c=floor(r.s/long); let d=dice(c+f32(n)*17.3,way+1.7); if(d.x>age*.62){continue;}
+    let at=r.s-(c+.25+.5*d.y)*long-r.u*(d.z-.5)*.7-w.x*3.4-j.x*.34; let end=(d.w*1.7-.55)*r.half; let side=select(-1.,1.,d.z>.5);
+    o=max(o,stripe(at,(.022+.045*d.w)*(.5+j.y*1.9+.5),fs)*(.72+.5*w.y)*smoothstep(-.25,.05,side*(r.u-end)));
+  }
+  for(var n=0;n<2;n++){
+    let t=r.s/37.+.5*f32(n); let d=dice(floor(t)+f32(n)*41.3,way+8.1); if(d.x>age*.78){continue;}
+    let f=fract(t); let at=r.u-(d.y-.5)*1.6*r.half-w.y*2.6-j.y*.30; o=max(o,stripe(at,(.022+.045*d.w)*(.5+j.x*1.9+.5),fu)*(.72+.5*w.x)*smoothstep(.02+.3*d.z,.06+.3*d.z,f)*smoothstep(.98,.93,f));
+  }
+  return o;
+}
+/** A worn road as it was photographed, grey about one, with its slope: two pieces of it, turned at random, one passing into the next. */
+fn tarAt(p:vec2f,dx:vec2f,dy:vec2f) -> vec4f {
+  let k=piece(p,3.1); let i=floor(k); let f=smoothstep(.32,.68,k-i); var o=vec4f(0.);
+  for(var n=0;n<2;n++){
+    let w=select(1.-f,f,n==1); if(w<=0.){continue;}
+    let j=i+f32(n); let t=j*2.4+.3; let way=vec2f(cos(t),sin(t)); let s=1./SPAN[TAR]; let uv=slant(p,way)*s+fract(vec2f(.75487767,.5698403)*j*(j+3.));
+    let gx=slant(dx,way)*s; let gy=slant(dy,way)*s; let c=textureSampleGrad(groundMap,smp,uv,TAR,gx,gy); let m=textureSampleGrad(groundNormal,smp,uv,TAR,gx,gy).xy*2.-1.;
+    o+=w*vec4f(c.r/.085,slant(vec2f(m.x,-m.y),vec2f(way.x,-way.y)),c.a);
   }
   return o;
 }
@@ -325,27 +365,32 @@ fn asphalt(p:vec2f,dx:vec2f,dy:vec2f,r:Road,dist:f32) -> Paint {
   var grit=vec4f(.5); if(dist<62.){grit=stir(p,1.53,dx,dy);}
   let coarse=stir(turn,5.9,dx,dy);
   let cloud=textureSampleGrad(noiseMap,smp,turn/41.7+own,dx/41.7,dy/41.7); let wide=textureSampleLevel(noiseMap,smp,p/310.,0.);
-  let modern=select(select(.30,.62,r.kind==2u),1.,r.kind<=1u);
-  let worn=clamp(1.-modern+.45*(wide.x-.5)+.22*(own-.5),0.,1.);
-  // Laid in lengths of a few hundred metres, each a little lighter or darker than the last, with the joint of a day's work between them.
-  let day=r.s/190.+.35*sin(floor(r.s/190.)*7.); let length_=fract(sin(floor(day)*12.99+f32(r.way)*7.1)*43758.5);
-  var c=mix(vec3f(.062,.063,.066),vec3f(.112,.110,.105),worn)*(.94+.12*cloud.y)*(.90+.20*length_);
+  let lay=laid(r,fu); let modern=1.-lay.x;
+  let worn=clamp(lay.x*1.08-.06+.34*(wide.x-.5)+.22*(cloud.z-.5),0.,1.);
+  // New asphalt is black and even. Ten winters later the tar is gone from the top and the pale limestone in it shows.
+  var c=mix(mix(vec3f(.060,.061,.063),vec3f(.108,.106,.102),smoothstep(0.,.45,worn)),vec3f(.212,.204,.187),smoothstep(.38,1.,worn))*(.90+.20*cloud.y)*(.80+.26*lay.y)*vec3f(1.02,1.,.965);
   // Crushed stone in the binder, a finger wide: seen as grains near the wheels, as an even grey from ten metres on.
   if(close>.01){
     let px=max(length(dx),length(dy)); let a=chips(turn/.0125); let b=chips(p/.0068+7.); let big=smoothstep(.011,.004,px); let small=smoothstep(.006,.002,px);
     let chip=smoothstep(.05,.30,a.x)*(.55+.75*a.y); let fine=smoothstep(.05,.35,b.x)*(.6+.7*b.y);
     // The binder has worn off in some places and still covers the stones in others, or it would look like leather.
-    let shown_=smoothstep(.36,.66,coarse.y*.6+grit.w*.4); c*=mix(1.,mix(1.,.72+.46*chip,(.18+.62*shown_)*(.6+.5*worn))*mix(1.,.80+.32*fine,small*.7),big);
+    let shown_=smoothstep(.36,.66,coarse.y*.6+grit.w*.4); c*=mix(1.,mix(1.,.60+.72*chip,(.30+.60*shown_)*(.7+.4*worn))*mix(1.,.80+.32*fine,small*.7),big);
   }
-  c*=1.+(grit.x-.5)*.15*near+(coarse.z-.5)*.11+(coarse.y-.5)*.05;
-  // Wheels polish two bands in each lane and carry dust off them; engines drip between, brakes leave dark strokes.
+  c*=1.+(grit.x-.5)*.22*near+(coarse.z-.5)*mix(.10,.26,worn)+(coarse.y-.5)*.12+(cloud.w-.5)*.22*worn;
+  let scan=tarAt(p,dx,dy); let used=mix(1.,.62,modern);
+  c*=mix(1.,clamp(scan.x,.25,2.2),used*mix(.85,1.,near));
+  // Two dark ribbons of rubber in each lane, oil between them, dust where nobody drives: what a driver sees of a road is this and not its stones.
   let lanes=select(r.half*.5,select(2.83,6.53,abs(r.u)>4.68),r.kind<=1u&&r.half>7.); let v=abs(abs(r.u)-lanes);
   let wander=.10*sin(r.s*.021+own*6.)+.06*sin(r.s*.067);
-  let band=exp(-pow((v+wander-.80)/.30,2.)); c*=1.+band*(.07+.10*worn)*(.6+.8*coarse.w)-exp(-v*v*6.)*(.07+.12*cloud.x);
-  let along=textureSampleGrad(noiseMap,smp,vec2f(r.u*.31+own+floor(day)*.37,r.s*.0047),vec2f(fu*.31,0.),vec2f(0.,fs*.0047)); c*=.95+.10*along.y;
+  let ribbon=textureSampleGrad(noiseMap,smp,vec2f(r.u*.43+own,r.s*.0091),vec2f(fu*.43,0.),vec2f(0.,fs*.0091)); let along=textureSampleGrad(noiseMap,smp,vec2f(r.u*1.9+own*3.,r.s*.027),vec2f(fu*1.9,0.),vec2f(0.,fs*.027));
+  let band=exp(-pow((v+wander-.80)/.34,2.)); let used_=mix(.10,.30,smoothstep(.0,.6,lay.x))*(.45+1.1*ribbon.x);
+  c*=1.-band*used_*(.72+.56*along.x); c*=1.-exp(-pow((v+wander*.6)/.24,2.))*mix(.10,.26,worn)*(.35+1.3*along.y)*(.5+ribbon.y);
+  c*=1.+mix(.10,.26,worn)*(along.z-.5)+.10*(ribbon.z-.5)+.14*worn*smoothstep(.55,.15,abs(r.u))*(.5+ribbon.w);
   // The seam where one half was laid against the other.
   let seam=stripe(r.u-.12,.02,fu*1.2)*(.35+.65*cloud.z); c*=1.-.42*seam*near;
-  let old_=1.-smoothstep(.35,.8,modern);
+  // Between two lanes of a main road the joint opens first. Somebody has run a band of bitumen along it, here thick, there gone.
+  var joint=0.; if(r.kind<=1u&&r.half>7.){let g=textureSampleLevel(noiseMap,smp,vec2f(r.s/61.+own,select(.2,.7,r.u>0.)),3.).xy; let hand=textureSampleLevel(noiseMap,smp,vec2f(r.s/3.1,own+select(.3,.8,r.u>0.)),2.).xy; joint=stripe(abs(r.u)-4.40-.05*(g.y-.5)-.05*(hand.x-.5),.018+.085*smoothstep(.32,.70,hand.y),fu)*smoothstep(.45,.53,g.x+.25*(hand.x-.5));}
+  let old_=smoothstep(.10,.46,lay.x); c*=1.-.45*lay.z;
   var seal=0.; var rough=0.;
   if(dist<150.){
     let seen=smoothstep(150.,70.,dist);
@@ -353,15 +398,16 @@ fn asphalt(p:vec2f,dx:vec2f,dy:vec2f,r:Road,dist:f32) -> Paint {
       // Cracks, filled with tar by a man with a can.
       let k=stir(turn,17.3,dx,dy); let w=.0026+1.2*(abs(dot(dx,vec2f(.707)))+abs(dot(dy,vec2f(.707))))/17.3*2.;
       seal=(1.-smoothstep(w*.5,w*1.8,abs(k.x-.5)))*smoothstep(.52,.68,cloud.z*.6+coarse.x*.4)*smoothstep(90.,20.,dist)*old_;
+      seal=max(seal,poured(r,p,fu,fs,lay.x)*seen);
       // Mends: rectangles of newer asphalt, never quite square, with a tarred rim.
       let cell=floor(r.s/13.7); let h=dice(cell,f32(r.way)+9.); let at=r.s-cell*13.7+(coarse.x-.5)*.12; let u=r.u+(coarse.y-.5)*.10; let mid=(h.y-.5)*r.half*1.4; let l0=1.+3.*h.w; let l1=l0+1.4+7.*h.z;
-      let in_=min(min(at-l0,l1-at),min(u-mid+.9,mid+.6+.9*h.w-u)); let mend=smoothstep(-fu,fu,in_)*step(.76,h.x);
-      c=mix(c,vec3f(.060,.061,.064)*(.80+.5*grit.x+.25*(h.w-.5)),mend*.70*old_*seen); seal=max(seal,stripe(in_,.05,fu)*step(.76,h.x)*.7*old_*smoothstep(90.,20.,dist));
+      let in_=min(min(at-l0,l1-at),min(u-mid+.9,mid+.6+.9*h.w-u)); let mend=smoothstep(-fu,fu,in_)*step(.70,h.x);
+      c=mix(c,vec3f(.054,.055,.058)*(.80+.5*grit.x+.5*(h.w-.5)),mend*.88*old_*seen); seal=max(seal,stripe(in_,.05,fu)*step(.70,h.x)*.7*old_*smoothstep(90.,20.,dist));
     }
     let e=history(r,p,old_,fu,fs,coarse);
-    c=mix(c,vec3f(.058,.059,.062)*(.85+.4*grit.x),e.w*seen*old_); c*=1.-e.x*seen; seal=max(seal,e.y*seen); c*=1.-.62*e.z*seen; rough=e.z;
+    c=mix(c,vec3f(.058,.059,.062)*(.85+.4*grit.x),e.w*seen*old_); c*=1.-e.x*seen; seal=max(seal,e.y*seen); c*=1.-.52*e.z*seen; rough=e.z;
   }
-  c=mix(c,vec3f(.030,.030,.032),seal*.55);
+  seal=max(seal,joint*.85); c=mix(c,vec3f(.024,.024,.026),seal*.80);
   // White dust and red earth creep in from the verge.
   let rim=r.off+(cloud.x-.5)*1.3+(coarse.x-.5)*.8+.35*smoothstep(.8,2.2,bareTo(p))-.18;
   c=mix(c,mix(vec3f(.33,.30,.25),vec3f(.24,.17,.11),smoothstep(.45,.65,wide.z)),smoothstep(-.80,.10,rim)*mix(.62,.22,modern)*(.45+1.1*grit.y));
@@ -408,11 +454,11 @@ fn asphalt(p:vec2f,dx:vec2f,dy:vec2f,r:Road,dist:f32) -> Paint {
     c=mix(c,gravel*stone,loss);
     rough=max(rough,loss);
   }
-  let paint=urbanPaint(curve,r,fu,fs)*(1.-smoothstep(mix(.44,.50,modern),mix(.64,.74,modern),grit.y*.42+cloud.w*.30+coarse.x*.38+.10*smoothstep(-.6,-.1,r.off)*(1.-modern))*mix(.95,.50,modern))*(1.-.7*rough)*(1.-smoothstep(.1,.70,loss));
+  let paint=urbanPaint(curve,r,fu,fs)*(1.-smoothstep(mix(.44,.50,modern),mix(.64,.74,modern),grit.y*.30+cloud.w*.26+coarse.x*.26+(.5+.5*(1.-scan.w)-.25)*.30+.10*smoothstep(-.6,-.1,r.off)*(1.-modern))*mix(.95,.50,modern))*(1.-.7*rough)*(1.-smoothstep(.1,.70,loss));
   c=mix(c,vec3f(.70,.70,.67)*(.86+.2*grit.x),paint);
   var bump=vec2f(0.);
   if(near>.01){let e=.010; let g1=stir(p+vec2f(e,0.),1.53,dx,dy).x; let g2=stir(p+vec2f(0.,e),1.53,dx,dy).x; bump=vec2f(g1-grit.x,g2-grit.x)*1.05;}
-  return Paint(c,-bump*near,(.35+.65*modern)*(1.-.5*grit.x)*(1.-.5*seal)+.5*seal*near,paint);
+  return Paint(c,-bump*near*.5+scan.yz*used*.9*(1.-.8*paint)*(1.-.7*seal),(.30+.70*modern)*(1.-.5*grit.x)*(1.-.5*seal)*(1.-.5*paint)+.55*band*(.4+.6*worn)+.5*seal,paint);
 }
 fn toss(p:vec2i,seed:i32) -> vec4f {
   var v=vec4u(vec2u(p),u32(seed),u32(p.x*7+p.y*13+seed*101));
@@ -443,6 +489,12 @@ fn gravelAt(c:vec2i) -> Pebble {
 }
 /** How thickly it lies: thrown out of the wheel lines, heaped along them, scattered over the edge of the asphalt where somebody cut the bend. */
 fn strewn(r:Road,p:vec2f) -> f32 {
+  let k=thrown(r,p); if(k<.02||r.off<-.2){return k;}
+  // Loose grit does not stay on a face of rock: it runs down to the foot.
+  let uv=landUV(p); let fall=length(textureSampleLevel(landNormal,edgeSmp,uv,0.).xy*2.-1.);
+  return k*(1.-smoothstep(-.2,.3,r.off)*max(smoothstep(.20,.40,fall),.88*smoothstep(.50,.60,bonesAt(p,.05).x)*smoothstep(.12,.30,textureSampleLevel(ecoMap,edgeSmp,uv,0.).x)));
+}
+fn thrown(r:Road,p:vec2f) -> f32 {
   let n=textureSampleLevel(noiseMap,smp,p/5.3,1.); let m=textureSampleLevel(noiseMap,smp,p/1.3+.2,1.).x;
   if(r.kind==5u){
     let lines_=wheelLines(r); let heap=smoothstep(.30,.55,lines_)*smoothstep(.85,.6,lines_);

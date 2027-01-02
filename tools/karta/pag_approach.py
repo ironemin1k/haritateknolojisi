@@ -12,6 +12,7 @@ from scipy.spatial import cKDTree
 from survey_detail import Survey, Masonry, unit, side, smooth, terrain
 from hill_roads import write_ground
 from pag import reframe
+from pag_lanes import align as align_lanes
 from store import Pack
 
 class Alignment:
@@ -263,6 +264,7 @@ def build(root,out):
     c=Alignment(s)
     warp(m,c)
     relocate(s,c,out)
+    align_lanes(s, m)
     ground(s,c,out)
     m.save(out)
     result=Survey(out)

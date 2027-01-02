@@ -181,6 +181,7 @@ void Wild::Impl::layouts() {
         tex(12, F | V | C, TextureSampleType::Float);
         tex(13, F | V | C, TextureSampleType::Float);
         tex(17, F | V | C, TextureSampleType::Float);
+        tex(19, F | V | C, TextureSampleType::Float);
         tex(20, V | F | C, TextureSampleType::Float);
         tex(23, V | F | C, TextureSampleType::Float);
         tex(24, V | F | C, TextureSampleType::Float, TextureViewDimension::e2DArray);
@@ -254,6 +255,7 @@ void Wild::Impl::groups(const Json& db) {
         tex(12, textures["eco2"]);
         tex(13, textures["road"]);
         tex(17, textures["noise"]);
+        tex(19, textures["sastav"]);
         tex(20, textures["dress"]);
         tex(23, textures["mire"]);
         tex(24, printMap, true);
@@ -404,6 +406,12 @@ void Wild::Impl::init(const Json& scene, const Assets& assets) {
     }
     for (auto n : {"eco", "eco2", "road", "horizon", "noise", "dress", "mire"}) upload(maps, n);
     upload(openPart("pastures"), "pastures");
+    // The composed stands are optional. Without them nothing lies round anything.
+    if (hasPart("sastav")) upload(openPart("sastav"), "sastav");
+    else {
+        const uint8_t empty[4]{};
+        raw("sastav", TextureFormat::RGBA8Unorm, 1, 1, empty, 4);
+    }
     {
         TextureDescriptor d{};
         d.size = {Imprint::side, Imprint::side, 2};

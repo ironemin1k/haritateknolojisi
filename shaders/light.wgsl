@@ -72,25 +72,69 @@ fn leafSun(wp:vec3f,n:vec3f,wide:f32) -> f32 {
   if(close.y<1.){still=stillShadow(wp+n*.35,frame.cmat,coastMap,cmp,1.5);}
   return wide*mix(still,close.x,close.y);
 }
+// Single-scattering GGX, height-correlated Smith visibility. The return
+// value includes N.L; geometric shadows and the sun colour stay outside.
+// alpha is the slope distribution width (perceptual roughness squared).
+fn sunFacet(n:vec3f,V:vec3f,H:vec3f,alpha:f32,f0:vec3f) -> vec3f {
+  let nl=clamp(dot(n,solar.sun.xyz),0.,1.);
+  let nv=clamp(dot(n,V),.015,1.);
+  let nh=clamp(dot(n,H),0.,1.);
+  let a2=alpha*alpha;
+  let r=(nh*a2-nh)*nh+1.;
+  let distribution=a2/(3.141593*r*r);
+  let visibility=.5/max(.0001,nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
+  let fresnel=f0+(1.-f0)*pow(1.-clamp(dot(V,H),0.,1.),5.);
+  return fresnel*(distribution*visibility*nl);
+}
+/** The ground round a place as light sees it: its colour over some twenty metres, and how much sun falls on it, the slope reckoned in.
+    settle() asks once for a pixel or a plant. From then on skyLight() knows what shines up from below and what stands where the sky is shut out. */
+var<private> home:vec4f=vec4f(.125,.118,.085,.5);
+fn settle(wp:vec3f,lit:f32) {
+  let uv=landUV(wp.xz);
+  let e=textureSampleLevel(ecoMap,edgeSmp,uv,2.); let f=textureSampleLevel(ecoMap2,edgeSmp,uv,2.);
+  let t=textureSampleLevel(landNormal,edgeSmp,uv,3.).xy*2.-1.; let up=sqrt(max(.01,1.-dot(t,t))); let slope=length(t)/up;
+  let n1=textureSampleLevel(noiseMap,smp,wp.xz/1730.,0.); let n2=textureSampleLevel(noiseMap,smp,wp.xz/247.,0.);
+  let wood=smoothstep(.24,.66,e.z);
+  var c=mix(vec3f(.128,.118,.055),vec3f(.066,.084,.030),smoothstep(.2,.8,f.z));
+  c=mix(c,vec3f(.070,.056,.037),wood);
+  c=mix(c,vec3f(.255,.247,.225),max(karst(n1,n2,vec4f(.5),slope,e.x,wp.y,f.z,wood)*.85,smoothstep(1.1,1.7,slope)));
+  c=mix(c,vec3f(.205,.195,.178),smoothstep(.2,.75,textureSampleLevel(roadMap,edgeSmp,uv,1.).x)*.8);
+  c=mix(c,vec3f(.70,.74,.80),smoothstep(.35,.6,coldAt(f.x,wp.y)));
+  home=vec4f(c,lit*max(0.,dot(vec3f(t.x,up,t.y),solar.sun.xyz))*(1.-.80*smoothstep(.10,.70,e.z)));
+}
+/** Everything that reaches a surface but the sun itself: the open sky, brighter low down and on the sun's side; the ground below, as bright as
+    the sun makes it there; and the slope, crown or crevice that hides a part of the sky and is lit in its turn. */
 fn skyLight(n:vec3f,open:f32) -> vec3f {
-  let storm=solar.zen.w;
-  let dome=mix(n.y*.5+.5,pow(clamp(n.y*.5+.5,0.,1.),1.48),storm);
-  let keyDir=normalize(vec3f(solar.sun.x,max(.34,solar.sun.y),solar.sun.z));
+  let storm=solar.zen.w; let L=solar.sun.xyz; let day=smoothstep(-.05,.35,L.y)*(1.-storm);
+  let up=clamp(n.y*.5+.5,0.,1.);
+  let dome=mix(up,pow(up,1.48),storm);
+  let keyDir=normalize(vec3f(L.x,max(.34,L.y),L.z));
   let overcastKey=mix(1.,.74+.52*clamp(dot(n,keyDir)*.5+.5,0.,1.),storm*.85);
-  let occ=mix(.26+.74*open,.13+.87*open,storm*.8);
-  return cave*vec3f(.094,.076,.052)*(.75+.35*abs(n.y))+(1.-.97*cave)*mix(solar.gndamb.xyz*1.1,solar.skyamb.xyz*1.28,dome)*occ*overcastKey+(1.-cave)*vec3f(.018,.019,.012)*solar.suncol.xyz*smoothstep(-.05,.35,solar.sun.y);
+  let side=1.+day*.34*dot(n.xz,L.xz)/max(.25,length(L.xz));
+  let free=mix(pow(clamp(open,0.,1.),1.3),.13+.87*open,storm*.8);
+  let sky=solar.skyamb.xyz*1.28*dome*side*free*overcastKey;
+  let sun=solar.suncol.xyz*home.w*smoothstep(-.02,.10,L.y);
+  let earth=home.rgb*(sun+solar.skyamb.xyz*1.1)+solar.gndamb.xyz*.10;
+  let below=earth*(1.-up)*(.30+.70*open);
+  let round=(home.rgb*(sun*.55+solar.skyamb.xyz*.55)+solar.gndamb.xyz*.06)*(1.-free)*(.35+.65*up);
+  return cave*vec3f(.094,.076,.052)*(.75+.35*abs(n.y))+(1.-.97*cave)*(sky+below+round);
 }
 /** Karst limestone: pale grey beds, a few ochre ones, broad weathering. Walls, blocks and gravel share it. */
-fn rockTone(wp:vec3f,dolomite:f32) -> vec3f {
+fn rockToneAt(wp:vec3f,dolomite:f32,a:f32,b:f32) -> vec3f {
   let p=wp.xz;
-  let a=textureSampleLevel(noiseMap,smp,p/1730.,0.).x-.5; let b=textureSampleLevel(noiseMap,smp,p/247.,0.).x-.5;
   let level=wp.y+.055*p.x+.035*p.y+36.*a+9.*b;
   let band=textureSampleLevel(noiseMap,smp,vec2f(level/420.,p.x*.00009+.31),0.);
   let pale=mix(vec3f(.655,.645,.625),vec3f(.70,.685,.65),dolomite);
   let warm=mix(pale,vec3f(.69,.585,.44),smoothstep(.58,.82,band.x)*(.12+.26*dolomite));
   return warm*(.88+.26*band.y)*(1.+.26*b);
 }
-fn finish(colour:vec3f,wp:vec3f) -> vec4f {
+fn rockTone(wp:vec3f,dolomite:f32) -> vec3f {
+  let a=textureSampleLevel(noiseMap,smp,wp.xz/1730.,0.).x-.5;
+  let b=textureSampleLevel(noiseMap,smp,wp.xz/247.,0.).x-.5;
+  return rockToneAt(wp,dolomite,a,b);
+}
+fn finish(raw:vec3f,wp:vec3f) -> vec4f {
+  let colour=max(raw,vec3f(0.));
   let d=distance(frame.eye.xyz,wp);
   // Under the vault there is no haze between the lamps, only a little dust.
   return vec4f(mix(aerial(colour,frame.eye.xyz,wp),colour,cave),2.+log(max(d,1.)));

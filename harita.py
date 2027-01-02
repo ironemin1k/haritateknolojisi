@@ -72,7 +72,9 @@ def install(name, target):
         new = []
         for filename in sorted(expected):
             path = Path(archive.extract(filename, tmp))
-            existing = dest / filename
+            existing = dest / 'izvor' / filename                    # kaya komutu dokunduğu dosyaların aslını burada saklar
+            if not existing.exists():
+                existing = dest / filename
             if existing.exists():
                 if digest(existing) != digest(path):
                     raise SystemExit(f'{existing} değiştirilmiş. Temiz bir kopya için --hedef work/orijinal kullanın.')
@@ -86,6 +88,18 @@ def install(name, target):
 def run(script, *args):
     subprocess.run([sys.executable, KARTA / script, *args], check=True,
                    env={**os.environ, 'PYTHONUTF8': '1'})
+
+
+def rocks():
+    """Poly Haven'ın CC0 taramalarından kaya duvarları, karst zemini, asfalt, yapraklar, ağaçlar ve otlar. Dünyanın özgün dosyaları izvor/ klasöründe kalır, komut tekrar çalıştırılabilir."""
+    scans = ROOT / 'inputs/litice'
+    run('litice.py', WILD, scans)
+    run('tlo.py', WILD, scans)
+    run('lisce.py', WILD, ROOT / 'inputs/lisce')
+    run('krosnje.py', WILD)
+    run('stabla.py', WILD, ROOT / 'inputs/stabla', ROOT / 'inputs/lisce')
+    run('trave.py', WILD, ROOT / 'inputs/stabla')
+    run('daleke.py', WILD)
 
 
 def shaders():
@@ -115,6 +129,8 @@ def main():
     fetch.add_argument('paket', choices=PACKS, nargs='?', default='wild')
     fetch.add_argument('--hedef', type=Path, help='Alternatif kurulum klasörü')
     commands.add_parser('onizle', help='16 m çözünürlüklü arazi önizlemesi üret')
+    commands.add_parser('kaya', help='Taranmış kaya duvarlarını, karst zeminini, asfaltı, yaprakları, ağaçları ve otları indirip dünyaya işle (yaklaşık 2,5 GB indirir)')
+    commands.add_parser('sastav', help='Kaya duvarlarını, kaya öbeklerini, orman altını ve orman kenarlarını kur. Hazır dünyaya yalnızca sastav.bin ve sastav.json ekler')
     commands.add_parser('shader', help='Çevre WGSL dosyalarını ve drainage.wgsl dosyasını hazırla')
     test = commands.add_parser('test', help='Paketlenmiş harita üzerinde geometri ve bitki kontrollerini çalıştır')
     test.add_argument('klasor', type=Path, nargs='?', default=WILD)
@@ -126,13 +142,26 @@ def main():
         print(ROOT / 'work/preview/base.png')
     elif args.command == 'shader':
         shaders()
+    elif args.command == 'kaya':
+        if not (WILD / 'scans.bin').is_file():
+            raise SystemExit('Önce harita.py indir komutunu çalıştırın.')
+        rocks()
+    elif args.command == 'sastav':
+        if not (WILD / 'pastures.bin').is_file():
+            raise SystemExit('Önce harita.py indir komutunu çalıştırın.')
+        run('sastav.py', WILD)
+        run('check_sastav.py', WILD)
     else:
         if not (args.klasor / 'sites.bin').is_file():
             raise SystemExit('Önce harita.py indir komutunu çalıştırın veya paket klasörünü belirtin.')
         for name in TESTS:
             print(f'--- {name} ---', flush=True)
             run('check_' + name + '.py', args.klasor)
-        print(f'{len(TESTS)} kontrol geçti.')
+        composed = (args.klasor / 'sastav.json').is_file()
+        if composed:
+            print('--- sastav ---', flush=True)
+            run('check_sastav.py', args.klasor)
+        print(f'{len(TESTS) + composed} kontrol geçti.')
 
 
 if __name__ == '__main__':

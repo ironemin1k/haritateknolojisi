@@ -14,6 +14,8 @@ if exist "cache\wheels\" (
 "%PY%" -m pip check || exit /b 1
 "%PY%" harita.py onizle || exit /b 1
 "%PY%" harita.py indir || exit /b 1
+"%PY%" harita.py kaya || exit /b 1
+"%PY%" harita.py sastav || exit /b 1
 "%PY%" harita.py shader || exit /b 1
 "%PY%" harita.py test || exit /b 1
 echo MAESTRAL - Harita hazir. Onizleme: work\preview\base.png

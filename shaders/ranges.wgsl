@@ -15,22 +15,55 @@ fn blendTwo(a:Sample,b:Sample,k:f32) -> Sample {
   let s=smoothstep(-.18,.18,k*1.36-.68+(b.h-a.h)*.42);
   return Sample(mix(a.c,b.c,s),mix(a.h,b.h,s),mix(a.n,b.n,s));
 }
-fn loose(layer:i32,p:vec2f,dx:vec2f,dy:vec2f,scale:f32,turn:f32) -> Sample {
-  let wide_=SPAN[layer]*scale; let pick=(textureSampleLevel(noiseMap,smp,p/(wide_*11.),3.).x+textureSampleLevel(noiseMap,smp,p.yx/(wide_*17.3)+.29,3.).z)*13.; let i=floor(pick); let f=pick-i;
-  let a=sin(vec2f(3.,7.)*i)*SPAN[layer]*4.; let b=sin(vec2f(3.,7.)*(i+1.))*SPAN[layer]*4.;
-  let x=flat(layer,p+a,dx,dy,scale,turn); if(f<.2){return x;}
-  let y=flat(layer,p+b,dx,dy,scale,turn); if(f>.8){return y;}
-  let k=smoothstep(.2,.8,f+(y.h-x.h)*.5);
-  return Sample(mix(x.c,y.c,k),mix(x.h,y.h,k),mix(x.n,y.n,k));
+// One world-locked selector per scale. The same offsets and weight also steer
+// the ray through the crushed stone in dig(). Interpolate across only 36% of
+// a cell, so either endpoint can skip a complete colour/height + normal pair.
+fn scanChoice(p:vec2f,width:f32) -> f32 {
+  let n=textureSampleLevel(noiseMap,smp,p/(width*13.37),3.);
+  return (n.x+n.z)*10.;
+}
+fn scanOffset(i:f32) -> vec2f {
+  return fract(vec2f(.75487767,.5698403)*i*(i+3.));
+}
+fn scanWeight(pick:f32) -> f32 {
+  return smoothstep(.32,.68,fract(pick));
+}
+fn scatter(layer:i32,p:vec2f,dx:vec2f,dy:vec2f,scale:f32,turn:f32,pick:f32) -> Sample {
+  let width=SPAN[layer]*scale;
+  let i=floor(pick); let k=scanWeight(pick);
+  let first=select(i,i+1.,k==1.);
+  let a=flat(layer,p+scanOffset(first)*width,dx,dy,scale,turn);
+  if(k==0.||k==1.){return a;}
+  let b=flat(layer,p+scanOffset(i+1.)*width,dx,dy,scale,turn);
+  // Let raised stones win the overlap, with zero bias at both endpoints.
+  // On the track the weight must match the height used by the parallax ray.
+  let s=select(k+.95*(b.h-a.h)*k*(1.-k),k,layer==TRACK);
+  return Sample(mix(a.c,b.c,s),mix(a.h,b.h,s),mix(a.n,b.n,s));
 }
 fn ground(layer:i32,p:vec2f,dx:vec2f,dy:vec2f,dist:f32,mask:f32) -> Sample {
-  var a:Sample; if(dist<60.){a=loose(layer,p,dx,dy,1.,0.);}else{a=flat(layer,p,dx,dy,1.,0.);}
-  if(dist>24.){
-    let b=loose(layer,p+37.,dx,dy,5.3,1.1);
-    let k=smoothstep(14.,90.,dist)*(.42+.26*mask);
-    a=Sample(mix(a.c,b.c,k),mix(a.h,b.h,k),mix(a.n,b.n,k));
+  let width=SPAN[layer];
+  // Projected short axis in scan periods per pixel. A grazing view may
+  // still resolve fine grains across the slope even with a very long axis.
+  let area=abs(dx.x*dy.y-dx.y*dy.x);
+  let footprint=area/(width*max(1e-6,max(length(dx),length(dy))));
+  let fade=smoothstep(.12,.34,footprint);
+  let k=mix(smoothstep(24.,90.,dist)*(.42+.26*mask),1.,fade);
+  var fine:Sample;
+  if(k<1.){
+    fine=scatter(layer,p,dx,dy,1.,0.,scanChoice(p,width));
+    if(k==0.){return fine;}
   }
-  return a;
+  let broad=scatter(layer,p+37.,dx,dy,5.3,1.1,scanChoice(p+37.,width*5.3));
+  if(k>=1.){return broad;}
+  return Sample(mix(fine.c,broad.c,k),mix(fine.h,broad.h,k),mix(fine.n,broad.n,k));
+}
+// Reuse the existing 31 m soil and 247 m geological noise fields. Each
+// material keeps a common phase across the survey boundary.
+fn redSoil(p:vec2f,dx:vec2f,dy:vec2f,n3:vec4f) -> Sample {
+  return scatter(SOIL,p,dx,dy,1.6,.5,(n3.x+n3.y)*6.);
+}
+fn outcrop(p:vec2f,dx:vec2f,dy:vec2f,n2:vec4f) -> Sample {
+  return scatter(CRAG,p,dx,dy,1.,.4,(n2.y+n2.z)*5.);
 }
 fn rows(x:f32,period:f32,share:f32,fw:f32) -> f32 {
   let d=abs(fract(x/period)-.5)*period; let w=share*period*.5; let e=max(fw*.6,period*.06);
@@ -106,12 +139,13 @@ fn dinaricMacro(wp:vec3f,slope:f32,drain:f32,dolomite:f32,lush:f32,dx:vec3f,dy:v
   let px=clamp(max(length(dx),length(dy)),.2,64.);
   let sharp1=1.-smoothstep(6.,28.,px);
   let sharp2=1.-smoothstep(18.,72.,px);
-  let crease1=(1.-smoothstep(.0,.14,bench1))*sharp1;
+  // Close the shadow across the wrap of each bed, including its upper lip.
+  let crease1=(1.-smoothstep(.0,.14,min(bench1,(1.-bench1)*3.)))*sharp1;
   let brow1=smoothstep(.64,.92,bench1)*(1.-smoothstep(.92,1.,bench1))*sharp1;
-  let crease2=(1.-smoothstep(.0,.13,bench2))*sharp2;
+  let crease2=(1.-smoothstep(.0,.13,min(bench2,(1.-bench2)*3.)))*sharp2;
   let brow2=smoothstep(.60,.90,bench2)*(1.-smoothstep(.90,1.,bench2))*sharp2;
 
-  let baseTone=rockTone(wp,dolomite);
+  let baseTone=rockToneAt(wp,dolomite,n1.x-.5,n2.x-.5);
   let warmLimestone=baseTone*vec3f(1.06,1.02,.94);
   let coolJoint=baseTone*vec3f(.68,.72,.78);
   var col=mix(coolJoint,warmLimestone,smoothstep(.24,.74,b1.y*.52+b2.x*.48));
@@ -120,9 +154,14 @@ fn dinaricMacro(wp:vec3f,slope:f32,drain:f32,dolomite:f32,lush:f32,dx:vec3f,dy:v
   // Scree and talus aprons pouring out of drainage chutes onto mid-slopes.
   let talusSlope=smoothstep(.26,.46,slope)*(1.-smoothstep(.88,1.32,slope));
   let chute=smoothstep(.22,.68,drain+.24*(n2.z-.5))*talusSlope;
-  let talusScan=flat(CRAG,p+vec2f(.31,-.27)*wp.y,dx.xz,dy.xz,2.4,.35);
-  let talusCol=mix(warmLimestone*.96,talusScan.c*STONE*1.14,.55)*(.88+.24*n3.x);
-  col=mix(col,talusCol,chute*.72);
+  var rubble=vec2f(0.);
+  if(chute>0.){
+    let fall=vec2f(.31,-.27);
+    let talusScan=flat(CRAG,p+fall*wp.y,dx.xz+fall*dx.y,dy.xz+fall*dy.y,2.4,.35);
+    let talusCol=mix(warmLimestone*.96,talusScan.c*STONE*1.14,.55)*(.88+.24*n3.x);
+    col=mix(col,talusCol,chute*.72);
+    rubble=talusScan.n.xy*chute*.35;
+  }
 
   // Subalpine klekovina (dwarf pine) and golden karst grass on sheltered ledges.
   let benchFlat=(1.-smoothstep(.42,.92,slope))+.34*(brow1+brow2);
@@ -133,7 +172,7 @@ fn dinaricMacro(wp:vec3f,slope:f32,drain:f32,dolomite:f32,lush:f32,dx:vec3f,dy:v
   col=mix(col,mix(vec3f(.025,.042,.020),vec3f(.044,.058,.027),n3.z),klekovina*.78);
 
   let strataTilt=(brow1-crease1*1.3)*.24+(brow2-crease2*1.2)*.31;
-  let bump=vec2f(.17,-.12)*strataTilt+talusScan.n.xy*chute*.35;
+  let bump=vec2f(.17,-.12)*strataTilt+rubble;
   let ao=clamp(1.-.26*max(crease1*.7,crease2)-.18*drain*smoothstep(.7,1.4,slope),0.38,1.);
   return MacroKarst(col,bump,ao);
 }
@@ -193,7 +232,7 @@ fn field(c:Crop,p:vec2f,dx:vec2f,dy:vec2f,dist:f32,n2:vec4f,n3:vec4f) -> Sample 
   let fv=abs(dot(dx,side))+abs(dot(dy,side));
   let fu=abs(dot(dx,FIELD))+abs(dot(dy,FIELD));
   let fw=max(.02,max(fu,fv));
-  var soil=flat(SOIL,p,dx,dy,1.6,.5);
+  var soil=redSoil(p,dx,dy,n3);
   let j=i32(floor(c.v/34.));
   let len=84.+12.*f32(((j*7)%6+6)%6);
   let i=i32(floor((c.u+f32(((j*37)%91+91)%91))/len));
@@ -374,7 +413,7 @@ fn ranges(wp:vec3f,normal:vec3f,dist:f32) -> vec4f {
   meadowS.c=sward(mix(vec3f(greyM)*vec3f(1.05,1.,.82),meadowS.c,.86),wp.y);
   let red=clamp(smoothstep(.54,.78,n2.x*.45+n3.z*.55+.22*smoothstep(.25,.8,soil)-.14*lush),0.,1.)*(1.-high*.8)*smoothstep(.75,.35,slope);
   if(red>.01){
-    var r=flat(SOIL,wp.xz,dx,dy,1.6,.5);
+    var r=redSoil(wp.xz,dx,dy,n3);
     r.c*=EARTH*(.8+.4*n2.z)*(1.-.62*smoothstep(.09,.20,r.c.g));
     r.c=mix(r.c,dot(r.c,vec3f(.45,.4,.15))*vec3f(1.42,.94,.66),.55);
     meadowS=blendTwo(meadowS,r,red*.66*(1.-.75*smoothstep(.2,.5,wood)));
@@ -391,7 +430,7 @@ fn ranges(wp:vec3f,normal:vec3f,dist:f32) -> vec4f {
     var s=ground(SCREE,wp.xz,dx,dy,dist,n3.x);
     let pitShade=.64+.28*smoothstep(.24,.68,n3.z*.55+n2.z*.45);
     s.c*=STONE*pitShade*(.80+.36*n2.z)*mix(vec3f(1.),vec3f(.97,.98,1.02),dolomite);
-    let m=flat(CRAG,wp.xz,dx,dy,1.,.4);
+    let m=outcrop(wp.xz,dx,dy,n2);
     s=Sample(mix(s.c,m.c*STONE*pitShade*(.82+.30*n2.y),mix(.78,.48,tilt)),s.h*.85,mix(s.n,m.n,.6));
     let mesh=textureSampleGrad(noiseMap,smp,wp.xz/83.+.3,dx/83.,dy/83.);
     s.c=mix(s.c,mix(vec3f(.115,.110,.050),vec3f(.052,.066,.030),mesh.z),smoothstep(.43,.61,mesh.x*.6+mesh.y*.4+.10*lush)*smoothstep(1680.,1120.,wp.y)*.76);
@@ -421,7 +460,8 @@ fn ranges(wp:vec3f,normal:vec3f,dist:f32) -> vec4f {
   let rockMask=smoothstep(.56,1.19,slope+(n3.x-.5)*.61+(n3.y-.5)*.36+(n2.x-.5)*.44-soil*.35+(.5-h)*.13-mild*.81)*(1.-worked);
   if(rockMask>.01){
     let mk=dinaricMacro(wp,slope,channel,dolomite,lush,dx3,dy3,n1,n2,n3);
-    let cragScan=flat(CRAG,wp.xz+vec2f(.34,-.39)*wp.y,dx,dy,1.15,.4);
+    let fall=vec2f(.34,-.39);
+    let cragScan=scatter(CRAG,wp.xz+fall*wp.y,dx+fall*dx3.y,dy+fall*dy3.y,1.15,.4,(n2.y+n2.z)*5.);
     let fineRock=mk.c*mix(vec3f(.68),.73*cragScan.c/vec3f(.47,.465,.44),.67*detail);
     
     c=mix(c,fineRock,rockMask);
@@ -451,8 +491,8 @@ fn ranges(wp:vec3f,normal:vec3f,dist:f32) -> vec4f {
   var shadow=1.;
   if(diffuse>.001){shadow=rangeSun(p,terrain.x);}
   let sun=shadow*weatherLight(wp);
-  let bounce=solar.suncol.xyz*vec3f(.034,.031,.024)*(1.-occ)*1.5*smoothstep(-.1,.4,L.y);
-  var lit=c*(solar.suncol.xyz*diffuse*sun*.90+skyLight(n,occ)+bounce);
+  home=vec4f(mix(vec3f(.085,.086,.045),vec3f(.24,.235,.215),rockMask),sun*max(0.,dot(N,L)));
+  var lit=c*(solar.suncol.xyz*diffuse*sun*.90+skyLight(n,occ));
   let gloss=rain.y*(1.-snow)*(1.-.82*forest*(1.-worked));
   if(gloss>.01){
     let V=normalize(frame.eye.xyz-wp);

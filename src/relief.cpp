@@ -22,7 +22,7 @@ struct Relief::Impl {
     };
     Part maps, scans, land;
     Sheet eco, eco2, dress, mire, way, normal;
-    vector<Sheet> noise, stone[16];
+    vector<Sheet> noise, stone[20];
     static Sheet sheet(const Part& p, const char* name, int layer, int level, bool wrap) {
         static uint32_t ids = 0;
         const auto& t = p.db.at("textures").at(name);
@@ -39,7 +39,7 @@ struct Relief::Impl {
         eco = sheet(maps, "eco", 0, 0, false), eco2 = sheet(maps, "eco2", 0, 0, false), dress = sheet(maps, "dress", 0, 0, false);
         mire = sheet(maps, "mire", 0, 0, false), way = sheet(maps, "road", 0, 0, false);
         for (int k = 0; k < 9; ++k) noise.push_back(sheet(maps, "noise", 0, k, true));
-        for (int layer : {6, 9, 10}) for (int k = 0; k < 12; ++k) stone[layer].push_back(sheet(scans, "ground", layer, k, true));
+        for (int layer : {6, 10, 16, 17, 18}) for (int k = 0; k < 12; ++k) stone[layer].push_back(sheet(scans, "ground", layer, k, true));
     }
     vec4 texel(const Sheet& s, int x, int y) const {
         if (s.wrap) x = (x % s.w + s.w) % s.w, y = (y % s.h + s.h) % s.h;
@@ -75,7 +75,7 @@ struct Relief::Impl {
         if (f > .999f) return read(all[k + 1], uv);
         return glm::mix(read(all[k], uv), read(all[k + 1], uv), f);
     }
-    static constexpr double span[16] = {2.6, 15., 2.4, 2.4, 1.25, 2.3, 3.6, 2.7, 2.5, 13., 5.75, 3., 34., 3., 2.4, 2.2};
+    static constexpr double span[20] = {2.6, 15., 2.4, 2.4, 1.25, 2.3, 3.6, 2.7, 2.5, 13., 5.75, 3., 34., 3., 2.4, 2.2, 46., 52., 8.1, 4.};
     float scan(int layer, dvec2 uv, float texel_) const { return read(stone[layer], uv, max(0.f, log2(texel_ * 2048.f))).w; }
     float wallHeight(int layer, const glm::dvec3& p, vec2 k, double scale, float step) const {
         const double size = span[layer] * scale, s = 1. / size;
@@ -83,7 +83,7 @@ struct Relief::Impl {
         const float pick = (read(noise, q / (size * 7.3), 3.5f).x + read(noise, dvec2(q.y, q.x) / (size * 11.9) + .37, 3.5f).y) * 10.f, i = floor(pick);
         const auto toss = [](float n) { return vec3(fractf(sin(n * 12.99f) * 43758.5f), fractf(sin(n * 78.23f) * 43758.5f), fractf(sin(n * 39.35f) * 43758.5f)); };
         const vec3 u = toss(i), v = toss(i + 1.f);
-        const float lean = layer == 9 ? .55f : 1.15f, ta = (u.z - .5f) * 2.f * lean, tb = (v.z - .5f) * 2.f * lean, f = smoothf(.28f, .72f, pick - i);
+        const float lean = layer == 18 ? .34f : 1.15f, ta = (u.z - .5f) * 2.f * lean, tb = (v.z - .5f) * 2.f * lean, f = smoothf(.28f, .72f, pick - i);
         const auto slant = [](dvec2 a, float t) { const double c = cos(t), n = sin(t); return dvec2(c * a.x - n * a.y, n * a.x + c * a.y); };
         float h = 0.f;
         for (int side = 0; side < 2; ++side) {
@@ -96,6 +96,24 @@ struct Relief::Impl {
         }
         return h;
     }
+    // bonesAt and boned of shaders/relief.wgsl: the scanned hillsides that come through the turf.
+    vec4 bones(dvec2 p, double texel_) const {
+        const vec4 n = read(noise, p / 690., 3.f);
+        const float pick = (n.x + n.z) * 10.f, first = floor(pick), f = smoothf(.40f, .60f, pick - first);
+        vec4 found[2]{};
+        for (int k = 0; k < 2; ++k) {
+            if (k == 0 ? f >= 1.f : f <= 0.f) continue;
+            const float i = first + k, a = .55f + (fractf(i * .618034f + .13f) - .5f) * 1.1f;
+            const int layer = 16 + (int(i) & 1);
+            const double c = cos(a), n_ = sin(a), toss = double(i + 3.f) * (i + 6.f);
+            const dvec2 off(fractf(float(.75487767 * toss)), fractf(float(.5698403 * toss)));
+            found[k] = read(stone[layer], dvec2(c * p.x - n_ * p.y, n_ * p.x + c * p.y) / span[layer] + off, max(0.f, log2(float(texel_ / span[layer] * 2048.))));
+            const float v = found[k].x; // the picture is packed as colour, the distance to the seam lies in its red
+            found[k].x = v <= .04045f ? v / 12.92f : pow((v + .055f) / 1.055f, 2.4f);
+        }
+        return glm::mix(found[0], found[1], f);
+    }
+    static float boned(float field, float stony, float soft) { return smoothf(.5f - soft, .5f + soft, field + (stony - .60f) * .85f) * smoothf(.02f, .14f, stony); }
     glm::dvec3 move(const glm::dvec3& w) const {
         const auto& g = ground;
         glm::dvec3 o = w;
@@ -125,7 +143,7 @@ struct Relief::Impl {
             const vec2 q(pow(abs(out.x), 9.f), pow(abs(out.z), 9.f)), k = q / (q.x + q.y + 1e-5f);
             const float gap = step * max(1.f, slope) * .95f;
             const vec4 n2 = read(noise, p / 247., 0.f);
-            const float big = wallHeight(9, w, k, 1.7, gap), mid = wallHeight(10, w, k, 1.25, gap);
+            const float big = wallHeight(18, w, k, 1.45, gap), mid = wallHeight(10, w, k, 1.25, gap);
             const double l = (w.y + .055 * w.x + .035 * w.z + 5. * n2.y) / 27.;
             const vec4 a = read(noise, dvec2(l, (w.x - w.z) * .0021), max(0.f, log2(gap * 512.f / 27.f)));
             const float bed = smoothf(.30f, .62f, a.x * .6f + a.y * .4f);
@@ -135,14 +153,18 @@ struct Relief::Impl {
             const float h = .40f * big + .26f * mid + .20f * bed + .14f * smoothf(.02f, .30f, abs(gully.x - .5f) * 1.5f + abs(gully.y - .5f) * .8f);
             o += glm::dvec3(out * .95f + vec3(0.f, .18f, 0.f)) * double(clamp((h - .22f) * 1.5f, 0.f, 1.f) * deep * crag);
         }
-        const float loose = (1.f - crag) * (1.f - tame) * smoothf(.25f, 2.4f, off) * smoothf(-.4f, .6f, float(w.y));
-        if (loose > .01f) {
+        const float near_ = smoothf(.25f, 2.4f, off), blocks = smoothf(1.5f, 5.5f, off), soft = (1.f - crag) * (1.f - tame) * smoothf(-.4f, .6f, float(w.y));
+        if (soft * max(near_, blocks) > .01f) {
             const vec4 n1 = read(noise, p / 1730., 0.f), n2 = read(noise, p / 247., 0.f), n3 = read(noise, p / 31., 0.f), e = read(eco, at), e2 = read(eco2, at);
             const float lush = clamp(e2.z + (n2.x - .5f) * .5f, 0.f, 1.f), forest = smoothf(.34f, .70f, e.z + (n3.x - .5f) * .42f);
             const float stony = karst(n1, n2, n3, slope, e.x, float(w.y), lush, forest);
+            if (stony > .03f) {
+                const vec4 b = bones(p, step);
+                o.y += b.w * .85f * boned(b.x, stony, .16f) * blocks * soft * smoothf(1.2f, 3.2f, float(w.y)); // BONES
+            }
             const float stone_ = scan(6, p / span[6], float(step / span[6]));
             const float lump = read(noise, p / 2.7, 1.f).x - .5f, swell = read(noise, p / 9.3 + .3, 1.f).y - .5f;
-            o.y += ((stone_ - .42f) * .26f * stony + lump * .11f * (1.f - stony * .6f) + swell * .12f) * loose;
+            o.y += ((stone_ - .42f) * .14f * stony + lump * .11f * (1.f - stony * .6f) + swell * .12f) * near_ * soft;
         }
         return o;
     }

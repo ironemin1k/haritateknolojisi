@@ -1,10 +1,12 @@
 // The survey knows a height every two metres. Close to the eye the ground is cut finer, down to a hand's breadth, and
 // every corner moves to where the scan of its own stone has it: rubble rises out of the turf, and a wall of rock gets
 // ledges, corners and overhangs that cast shadows. Tyres still feel the plain survey, so the loose things stay low.
-const SPAN=array<f32,16>(2.6,15.,2.4,2.4,1.25,2.3,3.6,2.7,2.5,13.,5.75,3.,34.,3.,2.4,2.2);
+const SPAN=array<f32,20>(2.6,15.,2.4,2.4,1.25,2.3,3.6,2.7,2.5,13.,5.75,3.,34.,3.,2.4,2.2,46.,52.,8.1,4.);
 const MEADOW=0; const TURF=1; const DRY=2; const NEEDLE=3; const LEAVES=4; const TRACK=5; const SCREE=6; const TALUS=7;
 const PEBBLE=8; const DOLOMITE=9; const LEDGE=10; const CLIFF=11; const CRAG=12; const SNOW=13; const SOIL=14; const BOULDER=15;
-const WALL_BIG=1.7; const WALL_MID=1.25;
+const KARST=16; const SHELF=17; const CUTFACE=18; const TAR=19;                // tools/karta/tlo.py
+const WALL_BIG=1.45; const WALL_MID=1.25;
+const BONES=.85;                                                       // how far the highest block stands out of the earth
 /** The scan's height at a coarseness that suits the distance between two corners. */
 fn scanHeight(layer:i32,uv:vec2f,texel:f32) -> f32 {return textureSampleLevel(groundMap,smp,uv,layer,max(0.,log2(texel*2048.))).a;}
 /** The two sides of a wall, as `wall` in land.wgsl papers it. */
@@ -15,7 +17,7 @@ fn pieceAt(layer:i32,wp:vec3f,size:f32) -> Piece {
   let q=vec2f(wp.x*.8+wp.z*.6,wp.y*1.3);
   let pick=(textureSampleLevel(noiseMap,smp,q/(size*7.3),3.5).x+textureSampleLevel(noiseMap,smp,q.yx/(size*11.9)+.37,3.5).y)*10.; let i=floor(pick);
   let u=fract(sin(vec3f(i*12.99,i*78.23,i*39.35))*43758.5); let v=fract(sin(vec3f((i+1.)*12.99,(i+1.)*78.23,(i+1.)*39.35))*43758.5);
-  let slant=select(select(1.15,.55,layer==DOLOMITE),3.,layer==BOULDER); let ta=(u.z-.5)*2.*slant; let tb=(v.z-.5)*2.*slant;
+  let slant=select(select(1.15,.34,layer==CUTFACE),3.,layer==BOULDER); let ta=(u.z-.5)*2.*slant; let tb=(v.z-.5)*2.*slant;
   return Piece(u.xy,v.xy,vec2f(cos(ta),sin(ta)),vec2f(cos(tb),sin(tb)),smoothstep(.28,.72,pick-i));
 }
 fn slant(p:vec2f,c:vec2f) -> vec2f {return vec2f(c.x*p.x-c.y*p.y,c.y*p.x+c.x*p.y);}
@@ -29,6 +31,25 @@ fn wallHeight(layer:i32,wp:vec3f,k:vec2f,scale:f32,step_:f32) -> f32 {
   }
   return h;
 }
+/** Two hillsides of bare rock that a drone has flown over, in the channels: how far to the seam between rock and earth (.5 on it, more on the rock),
+    grain, dryness of the earth, and how high the rock stands above the earth. They lie in pieces of some eighty metres, one hillside and the other in
+    turn, each a little aslant to the last, so that no block is met twice. bones() of land.wgsl, scatter.wgsl and src/relief.cpp ask the same pieces. */
+struct Bone { layer:i32, way:vec2f, off:vec2f, size:f32 };
+fn boneChoice(p:vec2f) -> vec2f {
+  let n=textureSampleLevel(noiseMap,smp,p/690.,3.); let pick=(n.x+n.z)*10.; return vec2f(floor(pick),smoothstep(.40,.60,fract(pick)));
+}
+fn boneOf(i:f32) -> Bone {
+  let a=.55+(fract(i*.618034+.13)-.5)*1.1; let layer=KARST+(i32(i)&1);
+  return Bone(layer,vec2f(cos(a),sin(a)),fract(vec2f(.75487767,.5698403)*(i+3.)*(i+6.)),SPAN[layer]);
+}
+fn bonesAt(p:vec2f,texel:f32) -> vec4f {
+  let pick=boneChoice(p); var a=vec4f(0.); var b=vec4f(0.);
+  if(pick.y<1.){let q=boneOf(pick.x); a=textureSampleLevel(groundMap,smp,slant(p,q.way)/q.size+q.off,q.layer,max(0.,log2(texel/q.size*2048.)));}
+  if(pick.y>0.){let q=boneOf(pick.x+1.); b=textureSampleLevel(groundMap,smp,slant(p,q.way)/q.size+q.off,q.layer,max(0.,log2(texel/q.size*2048.)));}
+  return mix(a,b,pick.y);
+}
+/** Where the rock shows: more of it the stonier a place is, always along its own outline. */
+fn boned(field:f32,stony:f32,soft:f32) -> f32 {return smoothstep(.5-soft,.5+soft,field+(stony-.60)*.85)*smoothstep(.02,.14,stony);}
 /** How far it is to the edge of the next road, up to five metres. */
 fn wayOff(uv:vec2f) -> f32 {return (1.-textureSampleLevel(roadMap,edgeSmp,uv,0.).x)*8.-2.7;}
 /** The plain triangle under a point: how steep the survey really stands there. Its normal map is softer. */
@@ -69,7 +90,7 @@ fn raised(w:vec3f) -> vec3f {
     // On a wall two corners stand far apart up and down: what is finer than that would only crumple it.
     let gap=step_*max(1.,slope)*.95;
     let n2=textureSampleLevel(noiseMap,smp,w.xz/247.,0.);
-    let big=wallHeight(DOLOMITE,w,k,WALL_BIG,gap); let mid=wallHeight(LEDGE,w,k,WALL_MID,gap);
+    let big=wallHeight(CUTFACE,w,k,WALL_BIG,gap); let mid=wallHeight(LEDGE,w,k,WALL_MID,gap);
     // Beds that weathered back leave the ones above them standing out.
     let l=(w.y+.055*w.x+.035*w.z+5.*n2.y)/27.; let a=textureSampleLevel(noiseMap,smp,vec2f(l,(w.x-w.z)*.0021),max(0.,log2(gap*512./27.))).xy;
     let bed=smoothstep(.30,.62,a.x*.6+a.y*.4);
@@ -81,17 +102,18 @@ fn raised(w:vec3f) -> vec3f {
     let h=.40*big+.26*mid+.20*bed+.14*smoothstep(.02,.30,abs(gully.x-.5)*1.5+abs(gully.y-.5)*.8);
     o+=(out*.95+vec3f(0.,.18,0.))*clamp((h-.22)*1.5,0.,1.)*deep*crag;
   }
-  let near=smoothstep(46.,20.,dist);
-  if(near>.01){
-    let loose=(1.-crag)*(1.-tame)*smoothstep(.25,2.4,way)*near*smoothstep(-.4,.6,w.y);
-    if(loose>.01){
-      let n1=textureSampleLevel(noiseMap,smp,w.xz/1730.,0.); let n2=textureSampleLevel(noiseMap,smp,w.xz/247.,0.); let n3=textureSampleLevel(noiseMap,smp,w.xz/31.,0.);
-      let eco=textureSampleLevel(ecoMap,edgeSmp,uv,0.); let eco2=textureSampleLevel(ecoMap2,edgeSmp,uv,0.);
-      let lush=clamp(eco2.z+(n2.x-.5)*.5,0.,1.); let forest=smoothstep(.34,.70,eco.z+(n3.x-.5)*.42);
-      let stony=karst(n1,n2,n3,slope,eco.x,w.y,lush,forest);
+  let near=smoothstep(46.,20.,dist)*smoothstep(.25,2.4,way); let blocks=smoothstep(225.,120.,dist)*smoothstep(1.5,5.5,way);
+  let soft=(1.-crag)*(1.-tame)*smoothstep(-.4,.6,w.y);
+  if(soft*max(near,blocks)>.01){
+    let n1=textureSampleLevel(noiseMap,smp,w.xz/1730.,0.); let n2=textureSampleLevel(noiseMap,smp,w.xz/247.,0.); let n3=textureSampleLevel(noiseMap,smp,w.xz/31.,0.);
+    let eco=textureSampleLevel(ecoMap,edgeSmp,uv,0.); let eco2=textureSampleLevel(ecoMap2,edgeSmp,uv,0.);
+    let lush=clamp(eco2.z+(n2.x-.5)*.5,0.,1.); let forest=smoothstep(.34,.70,eco.z+(n3.x-.5)*.42);
+    let stony=karst(n1,n2,n3,slope,eco.x,w.y,lush,forest);
+    if(stony>.03){let b=bonesAt(w.xz,step_); o.y+=b.w*BONES*boned(b.x,stony,.16)*blocks*soft*smoothstep(1.2,3.2,w.y);}
+    if(near>.01){
       let s=1./SPAN[SCREE]; let stone=scanHeight(SCREE,w.xz*s,step_*s);
       let lump=textureSampleLevel(noiseMap,smp,w.xz/2.7,1.).x-.5; let swell=textureSampleLevel(noiseMap,smp,w.xz/9.3+.3,1.).y-.5;
-      o.y+=((stone-.42)*.26*stony+lump*.11*(1.-stony*.6)+swell*.12)*loose;
+      o.y+=((stone-.42)*.14*stony+lump*.11*(1.-stony*.6)+swell*.12)*near*soft;
     }
   }
   // Wheels have pressed ruts into it. In a level pit the water lies smoothly over the bed.

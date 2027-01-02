@@ -131,7 +131,8 @@ fn bareEdge(p:vec3f) -> bool {
     n=normalize(n+vec3f(m.x,0.,m.y)*1.36);
     ao=mix(.41,.94,smoothstep(-.02,.14,horizon));
   }
-  let sun=leafSun(p,n,mountainSun(p)*weatherLight(p))*carShadow(p,frame.wmat,carMap,cmp);
+  let free=mountainSun(p)*weatherLight(p); settle(p,free);
+  let sun=leafSun(p,n,free)*carShadow(p,frame.wmat,carMap,cmp);
   let frost=snow*smoothstep(.19,.78,n.y);
   albedo=mix(albedo*(1.-.54*water),vec3f(.72,.75,.79),frost);
   let l=solar.suncol.xyz*sun;

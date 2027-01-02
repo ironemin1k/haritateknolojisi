@@ -1,0 +1,26 @@
+Scanned leaves and needles, Poly Haven
+CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+https://polyhaven.com/license
+
+The originals are not distributed. tools/karta/lisce.py downloads the pictures
+from Poly Haven, checks every file against its MD5 sum, cuts the leaves out of
+them and sets them on the sprays of the trees and bushes in bin/data/wild.
+
+Island Tree 01, https://polyhaven.com/a/island_tree_01
+    Rob Tuytel, Rico Cilliers
+Searsia Lucida, https://polyhaven.com/a/searsia_lucida
+    James Ray Cock, Jenelle van Heerden
+Shrub 01, https://polyhaven.com/a/shrub_01
+    Rico Cilliers
+Shrub 02, https://polyhaven.com/a/shrub_02
+    Rico Cilliers
+Pachira Aquatica 01, https://polyhaven.com/a/pachira_aquatica_01
+    Rob Tuytel, Rico Cilliers
+Periwinkle Plant, https://polyhaven.com/a/periwinkle_plant
+    Amal Kumar
+Didelta Spinosa, https://polyhaven.com/a/didelta_spinosa
+    Jenelle van Heerden
+Pine Tree 01, https://polyhaven.com/a/pine_tree_01
+    Rob Tuytel, Rico Cilliers
+Fir Tree 01, https://polyhaven.com/a/fir_tree_01
+    Rob Tuytel, Rico Cilliers

@@ -1,8 +1,8 @@
 @fragment fn fsDepth(v:V) -> @location(0) vec4f {
   if(severed(v)){discard;}
-  if(v.info.x<128u && atLens(v.wp,v.pos.xy)){discard;}
+  if(v.info.x<128u && lensLeft(v.wp,v.uv,v.info.y,v.info.x>=64u&&v.tint.w>.5&&v.tint.w<1.5)<.5){discard;}
   if(v.info.x<64u){
-    if(v.year.w>1.5){if(twigs(v.uv,v.year.w)<.35){discard;}}
+    if(v.year.w>1.5){if(twigs(v.uv,v.info.x,v.year.w)<.35){discard;}}
     else if(textureSample(leafMap,smp,v.uv,v.info.x).a<.4){discard;}
   }
   return vec4f(0.);

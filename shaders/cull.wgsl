@@ -68,21 +68,31 @@ fn put(kind:u32,lod:u32,id:u32,fade:u32) {
     canopy=(skyOver(r.p)&select(0xffffffffu,0xffff81ffu,trained))|site;
     // Complementary dithering keeps the two meshes from drawing the same sample.
     var edge=clamp((kind.info.x-d)/(kind.info.x*.22),0.,1.);
-    // Keep tall trees in full geometry longer where the driver passes beneath them.
+    if(edge<1.){put(r.kind,select(2u,3u,image),id,u32(edge*255.));return;}
+    // Trees and bushes have three meshes (tools/karta/stabla.py) and a picture. The first two go by the size of a leaf on the screen, for a bush has the
+    // same leaves as an oak, and only the last by the size of the whole plant. Stones have three meshes and go by their size alone.
     // Preserve the centre and the visual weight of each transition. Don't
     // submit a second mesh for a nearly invisible fraction of the samples.
-    let full=clamp((s-cull.lens.y*select(.98,.79,kind.info.y<.5))/(cull.lens.y*.47),0.,1.);
-    let halfWay=clamp((s-cull.lens.z*.99)/(cull.lens.z*.43),0.,1.);
+    let metre=cull.lens.x/max(.1,distance(c,frame.lodEye.xyz)-radius*.7);
+    let full=select(clamp((s-cull.lens.y*.98)/(cull.lens.y*.47),0.,1.),clamp((metre-40.)/12.,0.,1.),image);
     let near=clamp((full-.12)/.76,0.,1.);
+    let mid=select(clamp((s-cull.lens.z*.99)/(cull.lens.z*.43),0.,1.),clamp((metre-17.)/6.,0.,1.),image);
+    let middle=clamp((mid-.13)/.74,0.,1.);
+    // Three photographs laid over each other blur a bush that stands by the road. Its mesh has a few hundred triangles: keep it.
+    // A tree has some two thousand, so it changes a little later than before, where its photograph is sharp.
+    let small=select(.42,.70,kind.info.y<.5);
     // A photograph facing the camera cannot represent a felled tree.
-    let mid=select(clamp((halfWay-.13)/.74,0.,1.),1.,felled||pressed);
-    if(edge<1.){put(r.kind,select(2u,3u,image),id,u32(edge*255.));return;}
+    let last=select(select(1.,clamp(((s-cull.lens.z*.99*small)/(cull.lens.z*.43*small)-.13)/.74,0.,1.),image),1.,felled||pressed);
     if(near>0.){put(r.kind,0u,id,u32(near*255.));}
-    if(near<1.&&mid>0.){
-      if(near>0.){put(r.kind,1u,id,256u+u32(near*255.));}
-      else{put(r.kind,1u,id,u32(mid*255.));}
+    if(near<1.){
+      if(near>0.){put(r.kind,1u,id,256u+u32(near*255.));return;}
+      if(middle>0.){put(r.kind,1u,id,u32(middle*255.));}
+      if(middle<1.){
+        if(middle>0.){put(r.kind,2u,id,256u+u32(middle*255.));return;}
+        if(last>0.){put(r.kind,2u,id,u32(last*255.));}
+        if(last<1.){put(r.kind,3u,id,select(255u,256u+u32(last*255.),last>0.));}
+      }
     }
-    if(mid<1.){put(r.kind,select(2u,3u,image),id,select(255u,256u+u32(mid*255.),mid>0.));}
     return;
   }
   if(cull.mode.x==1u){
@@ -94,13 +104,15 @@ fn put(kind:u32,lod:u32,id:u32,fade:u32) {
     // silhouette as a distant tree. Large nearby canopies retain all branches.
     let detail=select(1.,1.48+1.11*smoothstep(86.,158.,d),image);
     let detailed=felled||pressed||s>cull.lens.z*detail;
-    if(detailed||!image){put(r.kind,select(2u,1u,detailed),id,255u);}
+    // Only what stands over the road needs the finer bunches in its shadow.
+    let fine=select(detailed,detailed&&cull.lens.x/d>26.,image);
+    if(detailed||!image){put(r.kind,select(2u,1u,fine),id,255u);}
     else{put(r.kind,3u,id,255u);}
     return;
   }
   if(cull.mode.x==2u){
     if(radius<.8){return;}
-    put(r.kind,select(select(2u,3u,image),1u,felled),id,255u);
+    put(r.kind,select(2u,3u,image&&!felled),id,255u);
     return;
   }
   if(cull.mode.x==4u){
@@ -113,13 +125,14 @@ fn put(kind:u32,lod:u32,id:u32,fade:u32) {
     let mesh=select(smoothstep(57.,102.,s),1.,felled||pressed);
     let low=select(2u,3u,image);
     if(mesh<=0.){put(r.kind,low,id,u32(255.*fade));return;}
-    if(mesh>=1.){put(r.kind,1u,id,u32(255.*fade));return;}
+    let close=select(1u,2u,image);
+    if(mesh>=1.){put(r.kind,close,id,u32(255.*fade));return;}
     let cut=u32(255.*mesh);
-    put(r.kind,1u,id,cut);
+    put(r.kind,close,id,cut);
     put(r.kind,low,id,256u+cut);
     return;
   }
   if(s<3.){return;}
   canopy=(skyOver(r.p)&select(0xffffffffu,0xffff81ffu,trained))|site;
-  put(r.kind,select(select(2u,3u,image),1u,felled||pressed),id,255u);
+  put(r.kind,select(2u,3u,image&&!(felled||pressed)),id,255u);
 }

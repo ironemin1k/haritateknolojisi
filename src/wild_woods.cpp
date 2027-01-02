@@ -188,8 +188,8 @@ void Wild::Impl::initWoods() {
     const auto K = uint32_t(kinds.size());
     for (int id = 0; id < WildView::Count; ++id) {
         auto& w = viewWoods[id];
-        w.caps = id == WildView::Main       ? glm::uvec4(768, 6144, 3000, 700000)
-                 : id == WildView::Near     ? glm::uvec4(4, 3000, 1500, 60000)
+        w.caps = id == WildView::Main       ? glm::uvec4(768, 6144, 9000, 700000)
+                 : id == WildView::Near     ? glm::uvec4(4, 1500, 3000, 60000)
                  : id == WildView::District ? glm::uvec4(4, 64, 4000, 200000)
                  : id >= WildView::Mirror0   ? glm::uvec4(4, 600, 768, 260000)
                                             : glm::uvec4(4, 64, 400, 260000);
@@ -366,16 +366,21 @@ void Wild::Impl::drawWoods(RenderPassEncoder& pass, WildView::Id id) {
 
 void Wild::Impl::initScatter() {
     // Small stones share the boulders' scans.
-    for (auto name : {"moss7", "moss9", "moss10", "moss12"}) {
+    auto small = [&](const char* name, float scale, float reach) {
         const int k = kindId(name);
         auto kind = kinds[k];
-        kind.tint.w *= .34f;
-        kind.info.x = 60.f;
+        kind.tint.w *= scale;
+        kind.info.x = reach;
         kind.info.z = -2.f; // scale starts at zero for scattered plants and pebbles
         herbKinds.push_back(kind);
         herbNames.push_back(name);
         herbMeshes.push_back({meshes[k][1], meshes[k][2], meshes[k][2]});
-    }
+    };
+    small("moss7", .34f, 60.f);
+    small("moss9", .34f, 60.f);
+    small("moss10", .34f, 60.f);
+    small("moss12", .34f, 60.f);
+    small("log", .17f, 60.f); // a fallen trunk, small: a bough
     const auto V = ShaderStage::Vertex, C = ShaderStage::Compute;
     const auto R = BufferBindingType::ReadOnlyStorage, S = BufferBindingType::Storage;
     const auto K = uint32_t(herbKinds.size());
@@ -427,19 +432,24 @@ void Wild::Impl::strew(CommandEncoder& enc, double ppr, bool split) {
     d.lens = {float(ppr), float(strewTotal), 0.f, 0.f};
     // spacing, reach, first kind, kinds | rule, smallest, largest (for grass: where it is up), share kept far away
     d.layers[0] = {{.30f, split ? 38.f : 54.f, 0.f, 0.f}, {0.f, 1.f, 1.f, .75f}};
-    d.layers[1] = {{.62f, 132.f, 0.f, 0.f}, {1.f, 20.f, 31.f, .55f}};
-    d.layers[2] = {{.62f, 112.f, float(herbId("daisy")), 5.f}, {2.f, .6f, 1.35f, .32f}};
-    d.layers[3] = {{1.05f, 150.f, float(herbId("nettle")), 5.f}, {3.f, .6f, 1.6f, .30f}};
+    d.layers[1] = {{.48f, 132.f, 0.f, 0.f}, {1.f, 20.f, 31.f, .55f}};
+    d.layers[2] = {{.62f, 112.f, float(herbId("daisy")), 6.f}, {2.f, .6f, 1.35f, .32f}};
+    d.layers[3] = {{.36f, 64.f, float(herbId("nettle")), 7.f}, {3.f, .85f, 2.1f, .30f}};
     d.layers[4] = {{1.25f, 165.f, float(herbId("fern1")), 2.f}, {4.f, .7f, 1.8f, .4f}};
     d.layers[5] = {{.80f, 105.f, float(herbId("moss7")), 4.f}, {5.f, .32f, 1.9f, .30f}};
-    d.layers[6] = {{1.45f, 330.f, 0.f, 0.f}, {1.f, 88.f, 126.f, .45f}};
+    d.layers[6] = {{1.20f, 330.f, 0.f, 0.f}, {1.f, 88.f, 126.f, .45f}};
     d.layers[7] = {{.105f, 12.5f, 0.f, 0.f}, {6.f, 0.f, 0.f, 0.f}}; // GRIT in shaders/road.wgsl
+    // Fines round the outcrops and dead wood under the crowns. Both follow the map of tools/karta/sastav.py.
+    d.layers[8] = {{.40f, 44.f, float(herbId("moss7")), 4.f}, {5.f, .10f, .62f, .25f}};
+    d.layers[9] = {{.92f, 62.f, float(herbId("log")), 1.f}, {7.f, .22f, 1.25f, .30f}};
+    // A second, closer sward round the eye. From the seat of a car the first fifteen metres decide whether a meadow is one.
+    d.layers[10] = {{.14f, split ? 11.f : 19.f, 0.f, 0.f}, {0.f, 1.f, 1.f, .16f}};
     // Keep spacing and seed locations identical. Fade the outer rings sooner
     // in split view.
     if (split) {
-        for (int k = 1; k <= 6; ++k) d.layers[k].a.y *= .8f;
+        for (int k : {1, 2, 3, 4, 5, 6, 8, 9}) d.layers[k].a.y *= .8f;
     }
-    // Pack the eight differently sized grids into one dispatch. Their
+    // Pack the differently sized grids into one dispatch. Their
     // original two-dimensional coordinates are also the plant seeds.
     uint32_t groups = 0;
     for (auto& layer : d.layers) {

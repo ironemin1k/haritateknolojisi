@@ -91,7 +91,9 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
   let dx=dpdx(v.rel)*frame.grain.y; let dy=dpdy(v.rel)*frame.grain.y; let ux=dpdx(v.uv)*frame.grain.y; let uy=dpdy(v.uv)*frame.grain.y;
   lane=noRoad(); 
   // Under a thin cover, too, a vault has no sky above it.
-  let under=clamp(-N.y*4.,0.,1.); cave=smoothstep(mix(.6,.05,under),mix(5.5,.8,under),landAt(v.wp.xz)-v.wp.y);
+  let under=clamp(-N.y*4.,0.,1.);
+  let clearance=v.wp.y-landAt(v.wp.xz);
+  cave=smoothstep(mix(.6,.05,under),mix(5.5,.8,under),-clearance);
   if(v.layer==27u||v.layer==28u||v.layer==29u){
     // Eight packed steps per metre, independently for each portal.
     // A steep change of terrain above the lining cannot cut a hard
@@ -168,7 +170,7 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
       // dries to pale calcite. Follow the same rock scans as the adjacent
       // cut, with the fracture shade and foot height baked in the mesh.
       let oc=clamp(v.uv.x,.22,1.);
-      let rise=v.wp.y-landAt(v.wp.xz);
+      let rise=clearance;
       let foot=1.-smoothstep(-.04,.53,rise+.28*(grime.y-.5));
       let exposure=smoothstep(.09,.58,v.uv.y)*(1.-foot);
       let nUV=v.wp.xz*vec2f(.83,1.04)+v.wp.y*vec2f(-.46,.67);
@@ -249,7 +251,7 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
     let along=normalize(vec3f(N.z,0.,-N.x)+1e-6); let p=vec2f(dot(v.wp,along),v.wp.y); let px=vec2f(dot(dx,along),dx.y); let py=vec2f(dot(dy,along),dy.y);
     let big=textureSampleGrad(noiseMap,smp,p/9.7,px/9.7,py/9.7); let mid=textureSampleGrad(noiseMap,smp,p/2.3+.3,px/2.3,py/2.3); let small=textureSampleGrad(noiseMap,smp,p/.43,px/.43,py/.43);
     let run=textureSampleGrad(noiseMap,smp,vec2f(p.x/1.3,p.y/14.),vec2f(px.x/1.3,px.y/14.),vec2f(py.x/1.3,py.y/14.));
-    let foot=v.wp.y-landAt(v.wp.xz); let damp=smoothstep(1.7,.1,foot+(mid.x-.5)*2.2);
+    let foot=clearance; let damp=smoothstep(1.7,.1,foot+(mid.x-.5)*2.2);
     c=v.c*.60*(.90+.20*big.y)*(.93+.14*mid.z)*(.96+.08*small.x);
     c*=1.-.30*smoothstep(.54,.78,run.x)*(.4+.6*big.z); c=mix(c,c*vec3f(.66,.62,.55),damp*.75);
     // Long hairlines where the wall has settled, on few walls: taken from the noise without its fine grain, which only makes curls.
@@ -283,6 +285,11 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
     let m=unpackNormal(textureSampleGrad(buildNormal,smp,v.uv,layer,ux,uy).xy);
     n=normalize(tx*m.x-ty*m.y+N*m.z);
     c*=.72+.56*grime.x;
+    // Walls of field stone were laid from what lay there: the grey of the hill, black in the joints, here and there a crust of yellow lichen.
+    if(v.layer<=1u){
+      let l=dot(c,vec3f(.3,.59,.11)); c=greyed(c)*.86*mix(.52,1.08,smoothstep(.07,.30,l));
+      let crust=textureSampleBias(noiseMap,smp,(v.wp.xz+v.wp.y*vec2f(.7,-.5))/1.7,frame.grain.x); c=mix(c,vec3f(.28,.185,.060)*(.5+2.2*l),smoothstep(.60,.72,crust.x*.6+crust.w*.4)*.55*clamp(N.y+.5,0.,1.)); c=mix(c,c*vec3f(.50,.52,.47),smoothstep(.54,.70,crust.y*.7+grime.y*.3)*.5);
+    }
     if(v.layer==5u){metal=.6;}
     if(v.layer==3u){
       // Fired by hand and laid over centuries: ochre, rose and brown side by side, new ones where the wind took the old, lichen on the shaded side.
@@ -291,7 +298,9 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
       c=mix(c,vec3f(.27,.255,.185)*(.6+.8*lum*4.),smoothstep(.50,.78,grime.y+.12*h.y-.05)*.46);
     }
   }else if(v.layer==8u){
-    let polyFilm=v.c.b>.90 && v.c.g>.88 && v.c.b>v.c.r+.035;
+    // The film of the greenhouses is bluer than the crash barrier, which for a long time shone beside every road as if it were made of it.
+    let polyFilm=v.c.b>.90 && v.c.g>.88 && v.c.b>v.c.r+.055;
+    let zinc=!polyFilm&&all(abs(v.c-vec3f(.92,.94,.96))<vec3f(.012));
     if(polyFilm){
       // UV-stabilised agricultural polyethylene / polycarbonate greenhouse sheeting:
       // taut hoop-ribbed tension ripples, translucent interior green tint & sky sheen.
@@ -306,6 +315,14 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
       rough=.21+.08*grime.y;
     }else{
       c=v.c*.62*(.8+.4*grime.x); rough=.5;
+    }
+    if(zinc){
+      // Hot-dip galvanised steel after twenty winters: two rolled waves, dull grey, run-off streaks, road dirt along the lower edge, brown at the joints.
+      let h=clamp(v.uv.y/.31,0.,1.); let wave=cos(h*12.566)*(1.-smoothstep(.02,.12,fwidth(v.uv.y)));
+      let run=textureSampleBias(noiseMap,smp,vec2f(v.uv.x*.53,v.uv.y*.10+.3),frame.grain.x).xyz; let fleck=textureSampleBias(noiseMap,smp,v.uv*vec2f(1.9,2.3),frame.grain.x).xyz;
+      let joint=abs(fract(v.uv.x/4.)-.5)*4.; let rust=smoothstep(.16,.02,joint)*smoothstep(.42,.62,run.y+.3*(fleck.x-.5));
+      c=vec3f(.195,.203,.208)*(.62+.66*run.x)*(.80+.40*fleck.y)*(1.-.30*abs(wave)); c=mix(c,vec3f(.20,.175,.14),.55*smoothstep(.55,.0,h+.5*(run.z-.5))); c=mix(c,vec3f(.17,.085,.04),.6*rust);
+      n=normalize(N+vec3f(0.,wave*.75,0.)); rough=.52+.2*run.z; metal=.30;
     }
   }else{
     c=vec3f(.018,.022,.026); rough=.06;
@@ -377,15 +394,35 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
   let wet=weatherAt(v.wp.xz).y*(1.-snow)*(1.-cave);
   c*=mix(1.,.62,wet*select(1.,0.,v.layer==7u)); rough=mix(rough,select(.44,.18,v.layer==5u||v.layer==7u),wet);
   let L=solar.sun.xyz; let V=normalize(frame.eye.xyz-v.wp);
-  let H=normalize(L+V);
+  let H=normalize(L+V+vec3f(0.,1e-6,0.));
   let sun=sunlit(v.wp+N*.05,N)*weatherLight(v.wp);
-  let lit=clamp(dot(n,L),0.,1.)*clamp(dot(N,L)*6.+.5,0.,1.)*sun;
-  let F=.04+.5*metal*.5+(.96-.25*metal)*pow(1.-clamp(dot(n,V),0.,1.),5.);
-  let gloss=1.-rough; let power=exp2(2.+8.*gloss);
-  var o=c*shade*(solar.suncol.xyz*lit*.92+skyLight(n,.86)+localLight(v.wp,n));
-  o+=solar.suncol.xyz*lit*pow(clamp(dot(n,H),0.,1.),power)*F*(power+4.)*.06;
+  let visible=clamp(dot(N,L)*6.+.5,0.,1.)*sun;
+  let lit=clamp(dot(n,L),0.,1.)*visible;
+  // Occlude the lower hemisphere where masonry meets the terrain. Keep
+  // floating hulls, transparent sheets and the tunnel lining independent.
+  let contact=(1.-smoothstep(.015,.63,clearance))*(1.-abs(N.y));
+  let foot=select(contact*(1.-cave),0.,marine||sheet||v.layer==7u);
+  let open=.86-.51*foot;
+  let metalness=metal*(1.-snow);
+  let f0=mix(vec3f(.04),clamp(c,vec3f(.12),vec3f(.92)),metalness);
+  // Widen the solar lobe as the pixel footprint outgrows the detail.
+  let footprint=max(length(dx),length(dy));
+  let alpha=clamp(rough*rough+.084*smoothstep(.015,.38,footprint),.065,1.);
+  let diffuse=c*shade*(1.-metalness)*(1.-.17*foot);
+  settle(v.wp,mountainSun(v.wp)*weatherLight(v.wp));
+  var o=diffuse*(solar.suncol.xyz*lit*.92+skyLight(n,open)+localLight(v.wp,n));
+  o+=solar.suncol.xyz*visible*sunFacet(n,V,H,alpha,f0);
   let r=reflect(-V,n);
-  o+=mix(mix(solar.gndamb.xyz,solar.skyamb.xyz*1.6,clamp(r.y*1.4+.5,0.,1.)),vec3f(.105,.082,.052)*(.5+.6*max(r.y,0.)),cave*.97)*F*gloss*gloss;
+  let skyWeight=smoothstep(-.23-.52*alpha,.23+.52*alpha,r.y);
+  var environment=mix(solar.gndamb.xyz,solar.skyamb.xyz*1.6,skyWeight);
+  if(rough<.48 && r.y>0. && cave<1.){
+    let sky=mix(atmos(r),solar.hor.xyz,solar.zen.w);
+    environment=mix(environment,sky,smoothstep(0.,.21,r.y)*(1.-smoothstep(.13,.48,rough)));
+  }
+  let rim=pow(1.-clamp(dot(n,V),0.,1.),5.);
+  let specular=mix(f0,vec3f(1.),rim*(1.-alpha));
+  let reflected=mix(environment,vec3f(.105,.082,.052)*(.5+.6*max(r.y,0.)),cave*.97);
+  o+=reflected*specular*(1.-.83*alpha)*(1.-.74*foot);
   if(dist<134.&&solar.phase.x>.1&&cave<.1&&v.layer!=32u){
     let street=streetLight(v.wp,dist);
     let dy=street.z-1.85;

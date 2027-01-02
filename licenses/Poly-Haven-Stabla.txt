@@ -1,0 +1,49 @@
+Scanned trees, bushes and low plants, Poly Haven
+CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+https://polyhaven.com/license
+
+The originals are not distributed. tools/karta/stabla.py and tools/karta/trave.py
+download the models from Poly Haven, check every file against its MD5 sum and
+make the trees, bushes, grasses, herbs and flowers of bin/data/wild out of them.
+
+Pine Tree 01, https://polyhaven.com/a/pine_tree_01
+    Rob Tuytel, Rico Cilliers
+Fir Tree 01, https://polyhaven.com/a/fir_tree_01
+    Rob Tuytel, Rico Cilliers
+Island Tree 01, https://polyhaven.com/a/island_tree_01
+    Rob Tuytel, Rico Cilliers
+Island Tree 02, https://polyhaven.com/a/island_tree_02
+    Rob Tuytel, Rico Cilliers
+Island Tree 03, https://polyhaven.com/a/island_tree_03
+    Rob Tuytel, Rico Cilliers
+Jacaranda Tree, https://polyhaven.com/a/jacaranda_tree
+    Rob Tuytel, Rico Cilliers
+Tree Small 02, https://polyhaven.com/a/tree_small_02
+    Rico Cilliers
+Searsia Burchellii, https://polyhaven.com/a/searsia_burchellii
+    James Ray Cock, Jenelle van Heerden
+Grass Medium 01, https://polyhaven.com/a/grass_medium_01
+    Rob Tuytel, Rico Cilliers
+Grass Medium 02, https://polyhaven.com/a/grass_medium_02
+    Rico Cilliers
+Fern 02, https://polyhaven.com/a/fern_02
+    Rob Tuytel, Rico Cilliers
+Nettle Plant, https://polyhaven.com/a/nettle_plant
+    Rob Tuytel, Rico Cilliers
+Weed Plant 02, https://polyhaven.com/a/weed_plant_02
+    Rob Tuytel, Rico Cilliers
+Dandelion 01, https://polyhaven.com/a/dandelion_01
+    Rob Tuytel, Rico Cilliers
+Celandine 01, https://polyhaven.com/a/celandine_01
+    Rob Tuytel, Rico Cilliers
+Flower Stinkkruid, https://polyhaven.com/a/flower_stinkkruid
+    Jenelle van Heerden, Rico Cilliers
+Flower Ursinia, https://polyhaven.com/a/flower_ursinia
+    Jenelle van Heerden, Rico Cilliers
+Flower Heliophila, https://polyhaven.com/a/flower_heliophila
+    Jenelle van Heerden
+
+The petals of Flower Ursinia are dyed white and those of Flower Heliophila red and
+violet, to stand for the chamomile, the poppy and the sage of Dalmatia.
+Pine Bark, https://polyhaven.com/a/pine_bark
+    Dimitrios Savva

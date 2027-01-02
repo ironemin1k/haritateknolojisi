@@ -67,6 +67,7 @@ struct Part {
         return reinterpret_cast<const T*>(file->data + start);
     }
 };
+inline bool hasPart(const string& name) { return ifstream("data/wild/" + name + ".json").good(); }
 inline Part openPart(const string& name) {
     Part p;
     ifstream index("data/wild/" + name + ".json");
@@ -360,9 +361,9 @@ struct Wild::Impl {
     struct StrewData {
         glm::uvec4 caps;
         glm::vec4 lens;
-        StrewLayer layers[8];
+        StrewLayer layers[11];
     };
-    static constexpr uint32_t nearBlades = 90000, farBlades = 200000, strewCap = 7000, strewTotal = 120000;
+    static constexpr uint32_t nearBlades = 90000, farBlades = 200000, strewCap = 9000, strewTotal = 160000;
     vector<Kind> herbKinds;
     vector<string> herbNames;
     vector<array<array<uint32_t, 3>, 3>> herbMeshes;

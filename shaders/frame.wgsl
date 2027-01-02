@@ -46,6 +46,10 @@ struct Frame {
 // 2 crown opacity / opacity times height in units of 32 metres.
 @group(0) @binding(27) var pastureMap: texture_2d_array<f32>;
 fn pastureUV(p:vec2f) -> vec2f {return (p-LAND0+vec2f(2.))/LAND;}
+// What the outcrops, woods and bushes leave round them: broken stone; shade, litter and herbs. Made by tools/karta/sastav.py,
+// a single empty texel in a world without it.
+@group(0) @binding(19) var layMap: texture_2d<f32>;
+fn lyingAt(p:vec2f) -> vec2f {return textureSampleLevel(layMap,edgeSmp,pastureUV(p),0.).xy;}
 
 // xz of the perturbed normal, aerated water, suspended silt. The envelope
 // belongs to the patch of water, not the car's current position or heading.
@@ -73,6 +77,8 @@ const FARCELL = 16.;
 
 // Dalmatian ground, shared by the land and the blades that stand on it.
 const STONE=vec3f(.475,.48,.478);     // limestone rubble, weathered
+/** The limestone of Dalmatia is grey: what ochre a scan brought along from another coast goes out of it. */
+fn greyed(c:vec3f) -> vec3f {let l=dot(c,vec3f(.30,.59,.11)); return mix(vec3f(l),c,.60)*vec3f(1.035,1.,.945);}
 const HAY=vec3f(.62,.60,.46);
 const TUFT=vec3f(.70,.74,.62);
 const EARTH=vec3f(.72,.74,.74);      // terra rossa
@@ -81,6 +87,12 @@ fn karst(n1:vec4f,n2:vec4f,n3:vec4f,slope:f32,soil:f32,y:f32,lush:f32,forest:f32
   let bare=smoothstep(.42,.62,n2.x*.38+n3.y*.40+n1.x*.22+.13*smoothstep(150.,1000.,y)+.16*smoothstep(.12,.5,slope)-.12*smoothstep(.45,.9,soil)-.14*lush);
   // Under trees the litter of years covers all but the steep rock.
   return (1.-.88*clamp(forest*1.35,0.,1.)*smoothstep(1.02,.66,slope+(n3.y-.5)*.3))*clamp(smoothstep(.36,.70,slope+(n3.x-.5)*.34+(n2.w-.5)*.02)*(.45+.55*smoothstep(.02,.5,soil))+bare*.90-forest*.62-smoothstep(.55,.95,lush)*.40*(1.-smoothstep(.5,.75,slope)),0.,1.);
+}
+// Limestone is never bare for long: earth washes into its hollows and joints, and whatever grows on a stony slope grows there.
+// The ground, the grass and tools/karta/sastav.py all ask here, so that a bush stands in earth and a tuft beside it.
+fn pocketAt(p:vec2f,slope:f32,lush:f32,shade:f32) -> f32 {
+  let a=textureSampleLevel(noiseMap,smp,p/13.7,0.); let b=textureSampleLevel(noiseMap,smp,p/4.3+.37,0.);
+  return smoothstep(.462,.552,a.x*.42+a.z*.18+b.y*.28+b.w*.12+.12*(lush-.4)+.16*shade-.05*smoothstep(.3,1.1,slope))*(1.-smoothstep(1.15,1.65,slope));
 }
 // Soil pockets that form on wooded shelves. Shared by the ground
 // material and the compute pass that places herbs in the same pockets.
@@ -92,7 +104,27 @@ fn catchment(p:vec3f,wood:f32,up:f32,grain:vec4f) -> f32 {
   let broken=layer.x*.48+layer.y*.22+grain.w*.30;
   return bank*canopy*(.28+.72*smoothstep(.29,.62,broken+.16*(up-.74)));
 }
-fn meadowTint(n2:vec4f,lush:f32) -> vec3f {return mix(vec3f(.56,.64,.50),vec3f(.94,.80,.52),smoothstep(.22,.74,n2.y+(.5-lush)*.6))*(.74+.44*n2.z);}
+fn meadowTint(n2:vec4f,lush:f32) -> vec3f {return mix(vec3f(.56,.64,.50),vec3f(.86,.77,.58),smoothstep(.22,.74,n2.y+(.5-lush)*.6))*(.74+.44*n2.z);}
+/** No meadow is one colour: straw where the soil is thin, dark fresh grass where it keeps water, tall tufts beside grazed ones. x straw, y fresh, z how tall.
+    Ground and blades ask the same place, so what the blades show near by goes on where there are none. px is the size of what is looked at, in metres. */
+fn sod(p:vec2f,px:f32) -> vec3f {
+  // Where it is grazed short the tufts are small and low, where nobody mows they are broad and high: one size everywhere would stand on the hill like knitting.
+  let wide=textureSampleLevel(noiseMap,smp,p/67.1+.29,log2(max(1.,px*3.8))); let pull=(textureSampleLevel(noiseMap,smp,p/21.7+.83,2.5).xy-.5)*7.3;
+  let q=vec2f(.788*p.x-.616*p.y,.616*p.x+.788*p.y)+pull; let r=vec2f(.292*p.x+.956*p.y,-.956*p.x+.292*p.y)-pull.yx;
+  let a=mix(textureSampleLevel(noiseMap,smp,q/4.9+.17,log2(max(1.,px*52.))),textureSampleLevel(noiseMap,smp,r/12.7+.61,log2(max(1.,px*20.))),smoothstep(.40,.58,wide.w));
+  let b=textureSampleLevel(noiseMap,smp,r.yx/29.3+.53,log2(max(1.,px*8.7)));
+  let straw=smoothstep(.47,.66,a.x*.42+b.x*.36+wide.x*.22); let fresh=smoothstep(.48,.64,a.y*.36+b.y*.40+wide.y*.24)*(1.-.8*straw);
+  return vec3f(straw,fresh,clamp(.5+(a.z-.5)*(.7+3.2*smoothstep(.36,.62,wide.z))+(b.z-.5)*1.3,0.,1.));
+}
+/** From June the slopes of the coast are straw: what the rain of spring let grow has dried standing. In patches as wide as a room, greener where water stays. */
+fn parched(p:vec2f,lush:f32,y:f32) -> f32 {
+  let a=textureSampleLevel(noiseMap,smp,p/23.3+.41,1.); let b=textureSampleLevel(noiseMap,smp,p/5.1+.13,1.);
+  return smoothstep(.30,.58,a.x*.50+b.y*.34+.16*a.w+.22*(.55-lush))*(1.-frame.season.x)*(1.-frame.season.w)*mix(1.,.55,smoothstep(900.,1500.,y));
+}
+fn strawed(c:vec3f,k:f32) -> vec3f {let l=dot(c,vec3f(.3,.59,.11)); return mix(c,max(l,.085)*vec3f(1.74,1.47,.95),k);}
+fn sodTint(c:vec3f,s:vec3f) -> vec3f {
+  let l=dot(c,vec3f(.3,.59,.11)); let o=mix(mix(c,l*vec3f(1.78,1.42,.74),s.x*.66),l*vec3f(.47,.74,.23),s.y*.78); return o*(.80+.40*s.z);
+}
 
 fn landHeight(c:vec2i) -> f32 {
   let p=clamp(c,vec2i(0),vec2i(10239,8191));

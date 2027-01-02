@@ -265,7 +265,7 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
     textureSampleLevel(src, s, uv - off, 0.0).r,
     textureSampleLevel(src, s, uv, 0.0).g,
     textureSampleLevel(src, s, uv + off, 0.0).b);
-  // unsharp mask, like a drone camera's own processing
+  // a trace of the unsharp mask of a camera: enough for the softness of the merged samples, or every leaf and every pebble gets a rim
   let t = 1.0 / res;
   let blur = (textureSampleLevel(src, s, uv + vec2f(t.x, 0.0), 0.0).rgb + textureSampleLevel(src, s, uv - vec2f(t.x, 0.0), 0.0).rgb
             + textureSampleLevel(src, s, uv + vec2f(0.0, t.y), 0.0).rgb + textureSampleLevel(src, s, uv - vec2f(0.0, t.y), 0.0).rgb) * 0.25;
@@ -279,7 +279,7 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   let lo = min(m0, min(min(nw, ne), min(sw, se)));
   let hi = max(m0, max(max(nw, ne), max(sw, se)));
   let edge = smoothstep(0.1, 0.22, hi - lo);
-  col = max(col + clamp(col - blur, vec3f(-0.2), vec3f(0.2)) * 0.3 * (1.0 - edge), vec3f(0.0));
+  col = max(col + clamp(col - blur, vec3f(-0.2), vec3f(0.2)) * 0.05 * (1.0 - edge), vec3f(0.0));
   if (edge > 0.0) {
     var dir = vec2f(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se));
     dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((nw + ne + sw + se) * 0.03, 0.008)), vec2f(-6.0), vec2f(6.0)) * t;
@@ -294,27 +294,34 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
     col = mix(col, sum / wsum, edge);
   }
   let glow = textureSampleLevel(bloom, s, uv, 0.0).rgb;
-  col += glow * 0.03;
+  // light scattered in the lens lies over the whole picture: no shade in front of a bright sky is ever black
+  col = mix(col, glow, 0.03);
   col *= exposure * (1.0 - r2 * 0.3);
-  // a reflector board's worth of light in the deep shade
-  col *= 1.0 + fill * 0.1 / (0.1 + dot(col, vec3f(0.2126, 0.7152, 0.0722)));
-  // film curve; bright colours keep most of their hue instead of all running to white
-  let film = aces(col * 1.5);
+  // the eye opens a little for the deep shade, and only there: what merely lies in shadow keeps its weight
+  let dim = dot(col, vec3f(0.2126, 0.7152, 0.0722));
+  col *= 1.0 + fill * 0.018 / (0.018 + dim);
+  // film curve: a soft toe, a straight middle with its full contrast and a long shoulder, so that sunlit limestone keeps its drawing.
+  // Half of it works on the brightness alone, or bright colours would all run to white.
+  let film = curve(col);
   // a pure red has little luminance of its own, so it is judged by its strongest channel or it would clip to a flat poster red
   let top = max(max(col.r, max(col.g, col.b)), 1e-4);
   let pure = 1.0 - min(col.r, min(col.g, col.b)) / top;
   let l0 = mix(max(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 1e-4), top, 0.85 * pure * pure * pure * pure);
-  let hue = min(col / l0 * aces(vec3f(l0 * 1.5)).g, vec3f(1.0));
+  let hue = min(col / l0 * curve(vec3f(l0)).g, vec3f(1.0));
   // what is brighter than anything else goes white, as it does on a sensor
-  col = mix(mix(film, hue, 0.68), vec3f(1.0, 0.985, 0.95), smoothstep(6.0, 46.0, l0));
+  col = mix(mix(film, hue, 0.52), vec3f(1.0, 0.985, 0.95), smoothstep(6.0, 46.0, l0));
   // grade: a little more colour and contrast, warm light, cool shade
   let l = dot(col, vec3f(0.2126, 0.7152, 0.0722));
   // Keep chroma through mid-tones. Softly compress it as individual
   // channels approach the sensor shoulder instead of clipping to yellow.
-  col = mix(vec3f(l), col, 1.035-.19*smoothstep(.61,.98,l));
-  col *= mix(vec3f(0.96, 0.997, 1.045), vec3f(1.015, 1.0, 0.982), smoothstep(0.05, 0.6, l));
+  col = mix(vec3f(l), col, 1.0-.22*smoothstep(.61,.98,l));
+  // Foliage in sunlight leans to olive on film, and never glows: part of its green goes over to the red.
+  let leafy = max(0.0, col.g - max(col.r, col.b));
+  col += leafy * vec3f(0.24, -0.07, 0.07);
+  col *= mix(vec3f(0.965, 0.998, 1.04), vec3f(1.022, 1.0, 0.968), smoothstep(0.04, 0.5, l));
   col = clamp(col, vec3f(0.0), vec3f(1.0));
-  col = mix(col, col * col * (3.0 - 2.0 * col), 0.21);
+  // the deepest black of a print still sends back a little light
+  col = col * 0.998 + vec3f(0.0014, 0.0015, 0.0017);
   var srgb = select(1.055 * pow(col, vec3f(1.0 / 2.4)) - 0.055, col * 12.92, col <= vec3f(0.0031308));
   // sensor grain, which also hides banding in the sky
   let n = fract(sin(dot(p + vec2f(fract(time * 7.31) * 311.0, fract(time * 3.17) * 173.0), vec2f(12.9898, 78.233))) * 43758.5453);
@@ -325,13 +332,13 @@ fn seen(c: vec3f, exposure: f32) -> f32 {
   let l = dot(c, vec3f(0.2126, 0.7152, 0.0722)) * exposure * 1.5;
   return sqrt(l / (1.0 + l));
 }
-fn aces(c: vec3f) -> vec3f {
-  let inm = mat3x3f(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
-  let outm = mat3x3f(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
-  let v = inm * c;
-  let a = v * (v + 0.0245786) - 0.000090537;
-  let b = v * (0.983729 * v + 0.4329510) + 0.238081;
-  return clamp(outm * (a / b), vec3f(0.0), vec3f(1.0));
+// After Uchimura, "HDR theory and practice": toe, straight line and shoulder that meet without a kink.
+fn curve(x: vec3f) -> vec3f {
+  let P = 1.0; let a = 1.22; let m = 0.21; let l = 0.34; let c = 1.42;
+  let l0 = (P - m) * l / a; let S0 = m + l0; let S1 = m + a * l0; let C2 = a * P / (P - S1);
+  let w0 = 1.0 - smoothstep(vec3f(0.0), vec3f(m), x); let w2 = step(vec3f(S0), x); let w1 = 1.0 - w0 - w2;
+  let toe = m * pow(max(x, vec3f(0.0)) / m, vec3f(c)); let line = m + a * (x - m); let shoulder = P - (P - S1) * exp(-C2 * (x - S0) / P);
+  return clamp(toe * w0 + line * w1 + shoulder * w2, vec3f(0.0), vec3f(1.0));
 }
 `);
 
