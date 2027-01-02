@@ -106,15 +106,16 @@ fn meadowTint(n2:vec4f,lush:f32) -> vec3f {return mix(vec3f(.56,.64,.50),vec3f(.
 /** No meadow is one colour: straw where the soil is thin, dark fresh grass where it keeps water, tall tufts beside grazed ones. x straw, y fresh, z how tall.
     Ground and blades ask the same place, so what the blades show near by goes on where there are none. px is the size of what is looked at, in metres. */
 fn sod(p:vec2f,px:f32) -> vec3f {
-  // Two pieces turned against each other, or the tile of the noise would stand on the hill like knitting.
-  let q=vec2f(.788*p.x-.616*p.y,.616*p.x+.788*p.y);
-  let a=(textureSampleLevel(noiseMap,smp,p/4.3+.17,log2(max(1.,px*59.5)))+textureSampleLevel(noiseMap,smp,q/7.1+.61,log2(max(1.,px*36.)))-1.)*.74+.5;
-  let b=textureSampleLevel(noiseMap,smp,q.yx/23.7+.53,log2(max(1.,px*10.8)));
-  let straw=smoothstep(.48,.66,a.x*.55+b.x*.45); let fresh=smoothstep(.49,.65,a.y*.45+b.y*.55)*(1.-.8*straw);
-  return vec3f(straw,fresh,clamp(.5+(a.z-.5)*2.1+(b.z-.5)*1.3,0.,1.));
+  // Where it is grazed short the tufts are small and low, where nobody mows they are broad and high: one size everywhere would stand on the hill like knitting.
+  let wide=textureSampleLevel(noiseMap,smp,p/67.1+.29,log2(max(1.,px*3.8))); let pull=(textureSampleLevel(noiseMap,smp,p/21.7+.83,2.5).xy-.5)*7.3;
+  let q=vec2f(.788*p.x-.616*p.y,.616*p.x+.788*p.y)+pull; let r=vec2f(.292*p.x+.956*p.y,-.956*p.x+.292*p.y)-pull.yx;
+  let a=mix(textureSampleLevel(noiseMap,smp,q/4.9+.17,log2(max(1.,px*52.))),textureSampleLevel(noiseMap,smp,r/12.7+.61,log2(max(1.,px*20.))),smoothstep(.40,.58,wide.w));
+  let b=textureSampleLevel(noiseMap,smp,r.yx/29.3+.53,log2(max(1.,px*8.7)));
+  let straw=smoothstep(.47,.66,a.x*.42+b.x*.36+wide.x*.22); let fresh=smoothstep(.48,.64,a.y*.36+b.y*.40+wide.y*.24)*(1.-.8*straw);
+  return vec3f(straw,fresh,clamp(.5+(a.z-.5)*(.7+3.2*smoothstep(.36,.62,wide.z))+(b.z-.5)*1.3,0.,1.));
 }
 fn sodTint(c:vec3f,s:vec3f) -> vec3f {
-  let l=dot(c,vec3f(.3,.59,.11)); let o=mix(mix(c,l*vec3f(1.78,1.42,.74),s.x*.58),l*vec3f(.50,.76,.25),s.y*.70); return o*(.80+.40*s.z);
+  let l=dot(c,vec3f(.3,.59,.11)); let o=mix(mix(c,l*vec3f(1.78,1.42,.74),s.x*.66),l*vec3f(.47,.74,.23),s.y*.78); return o*(.80+.40*s.z);
 }
 
 fn landHeight(c:vec2i) -> f32 {

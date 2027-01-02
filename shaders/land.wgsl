@@ -387,10 +387,15 @@ fn mountain(wp:vec3f,N:vec3f,eco:vec4f,eco2:vec4f,worn:f32,dist:f32) -> Ground {
       base.c=mix(base.c,dye,drift*dots*.52);
     }
   }
-  // Tufts stand higher than what lies between them: one side in the sun, the other in its own shade, as far as the eye can tell them apart.
+  // Tufts stand higher than what lies between them, and the eye sees their tops before it sees their feet. No light and shade is drawn on them by the side
+  // the sun comes from: seen along a slope that runs together into stripes.
   let px_s=max(length(dx),length(dy)); let sod_=sod(p,px_s); base.c=sodTint(base.c,sod_);
   let tufted=smoothstep(7.,24.,dist)*smoothstep(.34,.07,px_s)*smoothstep(1.3,.7,slope);
-  if(tufted>.01){let sunward=solar.sun.xz/max(.2,length(solar.sun.xz)); let behind=sod(p+sunward*.42,px_s); base.c*=mix(1.,clamp(1.+(sod_.z-behind.z)*1.05,.60,1.28)*(.84+.30*sod_.z),tufted);}
+  if(tufted>.01){
+    // Here and there a cushion of thyme or sage, dark among the grass, of any size.
+    let sage=textureSampleLevel(noiseMap,smp,p.yx/8.3+n3.xy*.9,log2(max(1.,px_s*31.))); let herb=smoothstep(.60,.70,sage.x*.72+sage.w*.28+(n3.w-.5)*.16);
+    base.c*=mix(1.,.80+.36*smoothstep(.15,.75,sod_.z),tufted); base.c=mix(base.c,dot(base.c,vec3f(.3,.59,.11))*vec3f(.60,.66,.44),herb*.62*tufted);
+  }
   // Blades stand on it nearby: their own shade falls on the turf.
   base.c*=mix(.58,1.,max(smoothstep(18.,120.,dist),smoothstep(.45,.85,slope)));
   let grey=dot(base.c,vec3f(.3,.59,.11));

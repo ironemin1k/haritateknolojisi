@@ -112,13 +112,18 @@ fn lensCover(wp:vec3f) -> f32 {
   }
   return cover;
 }
-fn atLens(wp:vec3f,pos:vec2f) -> bool {return hash12(floor(pos)+3.)>lensCover(wp);}
-/** The same in samples of a pixel: whole pixels taken out stand in the picture like the dots of newsprint. */
-fn lensShare(wp:vec3f,pos:vec2f) -> u32 {
-  let c=lensCover(wp); if(c>.996){return 15u;}
-  if(frame.grain.w<2.){return select(0u,1u,c>hash12(floor(pos)+3.+frame.grain.z));}
-  let m=(1u<<u32(clamp(floor(c*4.+fract(hash12(floor(pos)+31.)*7.31+hash12(floor(pos.yx)*1.37))),0.,4.)))-1u; let r=u32(hash12(floor(pos.yx)+11.)*4.)&3u;
-  return ((m<<r)|(m>>(4u-r)))&15u;
+/** How much of a spray is left there. It goes leaf by leaf and along the edge of a leaf, never in dots: the threshold lies on the spray and not on the screen. */
+fn lensLeft(wp:vec3f,uv:vec2f,seed:u32,stem:bool) -> f32 {
+  var c=lensCover(wp);
+  // The stems of a bush have few sides and long straight pieces: an arm's length from the lens they would stand there as splinters. Its leaves hide that they are gone.
+  if(stem){let p=wp-frame.eye.xyz; c=min(c,smoothstep(2.4,7.2,dot(p,p)));}
+  if(c>.996){return 1.;} if(c<.004){return 0.;}
+  let own=fract(f32(seed)*.6180340); let leaf=textureSampleLevel(noiseMap,smp,uv*.19+own*7.,1.).xy;
+  return clamp((c*1.16-.08-(own*.55+.45*smoothstep(.30,.70,leaf.x)))/.02,0.,1.);
+}
+/** Two levels of a spray near by: it changes as a whole, every spray in its own moment. Sample by sample a bush beside the road would stand there in newsprint. */
+fn inTurn(fade:u32,own:f32) -> u32 {
+  let f=f32(fade&255u)/255.; return (fade&256u)|u32(round(255.*clamp((f-own*.95)/.05,0.,1.)));
 }
 fn coverage(alpha:f32,pos:vec2f) -> u32 {
   if(frame.grain.w<2.){return select(0u,1u,alpha>hash12(floor(pos)+vec2f(17.,5.)+frame.grain.z));}
@@ -252,6 +257,9 @@ fn shedding(k:Known) -> f32 {
   o.uv=t;
   let seed=k.r.shade^u32(d.z*255.+.5);
   o.info=vec3u(u32(d.w*255.+.5),seed,s.y&511u);
+  if(n.w>.5&&d.w<.2490&&(s.y&255u)<255u&&k.kind.centre.w*k.size*frame.opts.y>125.*distance(k.r.p,frame.lodEye.xyz)){
+    let turn_=inTurn(s.y&511u,fract(d.z*13.37+k.r.yaw*3.1)); o.info.z=turn_; if(turn_==0u||turn_==511u){o.pos=vec4f(2.,2.,2.,1.);}
+  }
   o.tint=vec4f(tone(k),k.kind.info.y);
   o.ao=d.x; o.worn=d.y;
   o.root=vec4f(k.r.p,0.);
@@ -273,10 +281,18 @@ fn shedding(k:Known) -> f32 {
   }
   return o;
 }
+/** Where on its spray a corner of a leaf layer lies, and how many sprays go to the layer. Photographed ones (tools/karta/lisce.py) have large pictures for close by and small ones for afar. */
+const PHOTOS=vec2u(5u,16u);
+fn sprayAt(uv:vec2f,layer:u32) -> vec4f {
+  if(layer<PHOTOS.x||layer>PHOTOS.y){return vec4f(fract(uv*4.),4.,4.);}
+  if(uv.y<.6875){return vec4f(fract(uv*vec2f(2.,2.909091)),2.,2.909091);}
+  if(uv.y<.84375){return vec4f(fract(uv.x*2.),(uv.y-.6875)*6.4,2.,6.4);}
+  return vec4f(fract(uv.x*8.),(uv.y-.84375)*6.4,8.,6.4);
+}
 /** The wood a spray leaves behind: a stem along the card with side shoots that lean to its tip. */
-fn twigs(uv:vec2f,seed:f32) -> f32 {
-  let q=fract(uv*4.)*2.-1.;
-  let w=max(fwidth(uv.x),fwidth(uv.y))*8.;
+fn twigs(uv:vec2f,layer:u32,seed:f32) -> f32 {
+  let at=sprayAt(uv,layer); let q=at.xy*2.-1.;
+  let w=max(fwidth(uv.x)*at.z,fwidth(uv.y)*at.w)*2.;
   let x=q.x*.5+.5;
   let y=q.y-.07*sin(x*7.+seed*41.)*x;
   var d=abs(y)-mix(.024,.007,x);
@@ -443,14 +459,14 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
   home=v.home;
   var share=trade(v.pos.xy,v.info.z);
   let layer=v.info.x;
-  if(layer<128u){share&=lensShare(v.wp,v.pos.xy); if(share==0u){discard;}}
+  var left=1.; if(layer<128u){left=lensLeft(v.wp,v.uv,v.info.y,layer>=64u&&v.tint.w>.5&&v.tint.w<1.5); if(left<=0.){discard;} if(left<1.&&layer>=64u){share&=coverage(left,v.pos.xy); if(share==0u){discard;}}}
   var n=normalize(v.n);
   let dx=dpdx(v.wp); let dy=dpdy(v.wp); let ux=dpdx(v.uv)*frame.grain.y; let uy=dpdy(v.uv)*frame.grain.y;
   let det=ux.x*uy.y-uy.x*ux.y;
   let tx=normalize((dx*uy.y-dy*ux.y)*sign(det)+1e-7); let ty=normalize((dy*ux.x-dx*uy.x)*sign(det)+1e-7);
   let shaken=1.-smoothstep(.002,.39,v.wound.x)*.88;
   if(layer<64u&&v.year.w>1.5){
-    let a=twigs(v.uv,v.year.w);
+    let a=twigs(v.uv,layer,v.year.w)*left;
     if(a<.1){discard;}
     let albedo=mix(leafYear(vec3f(.10),v.tint.xyz,v.year),vec3f(.8,.84,.9),laden(v.wp,.16+.30*n.y,textureSampleBias(noiseMap,smp,v.uv*5.,frame.grain.x-.6).y)*.8*shaken);
     return Lit(finish(foliage(albedo,n,v.wp,mix(v.ao,1.,.4),.12,v.root.w),v.wp),coverage(a,v.pos.xy)&share);
@@ -469,7 +485,9 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
       let grain=textureSampleGrad(noiseMap,smp,q,ux*freq,uy*freq).yz;
       g=dot(grain-.5,vec2f(1.3,1.))*far;
     }
-    let a=sharpen(c.a-.40*g)*smoothstep(.16,.46,edge);
+    // Near by it goes at one angle: half of its samples gone would draw lines across every leaf.
+    let thin=smoothstep(.16,.46,edge); let close=1.-smoothstep(18.,40.,distance(v.wp,frame.eye.xyz));
+    let a=sharpen(c.a-.40*g)*mix(thin,smoothstep(.30,.36,thin),close)*left;
     let mask=coverage(a,v.pos.xy)&share;
     if(a<.1 || mask==0u){discard;}
     let m=unpackNormal(textureSampleBias(leafNormal,smp,v.uv,layer,frame.grain.x).xy);
@@ -478,7 +496,7 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
     let mean=textureSampleLevel(leafMap,smp,v.uv,layer,5.).rgb;
     // Grain alone makes a carpet of a crown. Boughs are lighter and darker by the armful, old leaves and young.
     let armful=textureSampleLevel(noiseMap,smp,(v.rest.xz+v.rest.y*vec2f(.43,-.31))/5.3+v.root.xz*.071,2.).xy;
-    var albedo=leafYear(max(mix(mean,c.rgb,1.45),c.rgb*.35)*clamp(1.-.55*g,.45,1.5)*(.62+.76*smoothstep(.30,.70,armful.x)),v.tint.xyz*mix(vec3f(.90,1.,1.06),vec3f(1.12,1.02,.80),smoothstep(.35,.65,armful.y)),v.year);
+    var albedo=leafYear(max(mix(mean,c.rgb,select(1.45,1.02,layer==1u||(layer>=PHOTOS.x&&layer<=PHOTOS.y))),c.rgb*.35)*clamp(1.-.55*g,.45,1.5)*(.62+.76*smoothstep(.30,.70,armful.x)),v.tint.xyz*mix(vec3f(.90,1.,1.06),vec3f(1.12,1.02,.80),smoothstep(.35,.65,armful.y)),v.year);
     if(v.year.w<-.5){
       albedo=seasonal(albedo,v.wp.y);
       // A petal throws back two thirds of the light at most, and a yellow one hardly any blue: otherwise the whole flower burns out to white.

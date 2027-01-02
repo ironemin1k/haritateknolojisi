@@ -12,7 +12,7 @@ cd haritateknolojisi
 .\kur.cmd
 ```
 
-`kur.cmd` ayrı bir Python ortamı kurar, arazi önizlemesini üretir, [hazır dünya paketini](https://github.com/ironemin1k/haritateknolojisi/releases/tag/harita-v1) indirir, taranmış kaya ve zemin katmanlarını ekler, yol yarmalarını, kaya öbeklerini ve orman altını kurar, çevre gölgelendiricilerini hazırlar ve dokuz denetimi çalıştırır. İndirme kesilirse aynı komutu tekrar çalıştırın. Tamamlanmış parçalar yeniden kullanılacaktır.
+`kur.cmd` ayrı bir Python ortamı kurar, arazi önizlemesini üretir, [hazır dünya paketini](https://github.com/ironemin1k/haritateknolojisi/releases/tag/harita-v1) indirir, taranmış kaya ve zemin katmanlarını ekler, ağaçlara fotoğraftan kesilmiş yapraklar takar, yol yarmalarını, kaya öbeklerini ve orman altını kurar, çevre gölgelendiricilerini hazırlar ve dokuz denetimi çalıştırır. İndirme kesilirse aynı komutu tekrar çalıştırın. Tamamlanmış parçalar yeniden kullanılacaktır.
 
 **Yola çıkmadan önce** paketi bir kez kurun. Ağaçların dal ve yaprak modellerini de değiştirecekseniz ek olarak `py -3.12 harita.py indir drvo` çalıştırın. Bu işlemlerden sonra önizleme ve testler çevrim dışı çalışır.
 
@@ -33,7 +33,8 @@ cd haritateknolojisi
 | Şehir, ev, avlu ve sanayi | [places.py](tools/karta/places.py), [gradovi.py](tools/karta/gradovi.py), [dom.py](tools/karta/dom.py), [dvorista.py](tools/karta/dvorista.py), [radovi.py](tools/karta/radovi.py) |
 | Ağaçlar, çalılar ve tarlalar | [drvo.py](tools/karta/drvo.py), [woods.py](tools/karta/woods.py), [brnistra.py](tools/karta/brnistra.py), [pastures.py](tools/karta/pastures.py) |
 | Kaya öbekleri, orman altı ve orman kenarları | [sastav.py](tools/karta/sastav.py) |
-| Taranmış kaya duvarları, karst zemini, asfalt, taç derinliği | [litice.py](tools/karta/litice.py), [usjek.py](tools/karta/usjek.py), [tlo.py](tools/karta/tlo.py), [krosnje.py](tools/karta/krosnje.py) |
+| Taranmış kaya duvarları, karst zemini, asfalt | [litice.py](tools/karta/litice.py), [usjek.py](tools/karta/usjek.py), [tlo.py](tools/karta/tlo.py) |
+| Fotoğraf yapraklar, taç derinliği, uzak ağaçlar | [lisce.py](tools/karta/lisce.py), [krosnje.py](tools/karta/krosnje.py), [daleke.py](tools/karta/daleke.py) |
 | Kayalıklar, zemin ve uzak dağlar | [bedding.py](tools/karta/bedding.py), [skyline.py](tools/karta/skyline.py), [relief.cpp](src/relief.cpp), [relief.wgsl](shaders/relief.wgsl) |
 | Deniz, tekneler ve hava | [wild_ocean.cpp](src/wild_ocean.cpp), [marina.py](tools/karta/marina.py), [adriatic.wgsl](shaders/adriatic.wgsl), [weather.cpp](src/weather.cpp), [sky.wgsl](bin/data/wild/sky.wgsl) |
 | Festival haritası ve harita ekranı | [atlas.py](tools/karta/atlas.py), [hud_map.cpp](src/hud_map.cpp) |
@@ -92,7 +93,9 @@ Haritanın neden eski göründüğü, Electric Dreams ile karşılaştırması v
 & $py harita.py sastav
 ```
 
-`kaya` komutu Poly Haven'dan beş CC0 tarama indirir (yaklaşık 270 MB, `inputs/litice`) ve dört adımda çalışır. `litice.py` iki kıyı uçurumundan altı duvar parçası çıkarır, `tlo.py` zemine iki karst yamacı, açılmış bir uçurum yüzeyi ve eski asfalt ekler, `krosnje.py` her yaprak demetinin kendi ağacından aldığı gölgeyi hesaplar. `plants` ve `scans` dosyalarının aslı `bin/data/wild/izvor` içinde kalır. Geri dönmek için oradan kopyalayın.
+`kaya` komutu Poly Haven'dan CC0 taramalar indirir (kaya ve zemin yaklaşık 270 MB, yapraklar 39 MB) ve beş adımda çalışır. Yapraklar dört çekirdekte beş dakika kadar sürer. `litice.py` iki kıyı uçurumundan altı duvar parçası çıkarır, `tlo.py` zemine iki karst yamacı, açılmış bir uçurum yüzeyi ve eski asfalt ekler. `lisce.py` dokuz bitki taramasından yaprakları tek tek keser, damarları, lekeleri ve böcek yenikleriyle dallara yeniden dizer. `krosnje.py` her yaprak demetinin kendi ağacından aldığı gölgeyi hesaplar, `daleke.py` uzak ağaçların resimlerini yeni yapraklarla altmış dört yönden yeniden çeker.
+
+Akdeniz türlerinin hepsinin ücretsiz taraması yoktur. Hangi ağacın hangi taramadan yaprak aldığı `lisce.py` içindeki `SPECIES` tablosundadır. Tüylü meşenin lobları daha geniş bir yaprağın fotoğrafına kesilmiştir. `plants` ve `scans` dosyalarının aslı `bin/data/wild/izvor` içinde kalır. Geri dönmek için oradan kopyalayın.
 
 `sastav` artık bütün yolların iki yanını ölçer, toprağın tutamayacağı kadar dik yerlere bu parçaları gömer ve üstlerine çalı, diplerine taş koyar. Denetim her parçanın yüzeyinin yola en az 1,3 m uzak olduğunu ve alt kenarının toprakta kaldığını kontrol eder. Hiçbir parça C++ tarafında yeniden oturtulmaz, çünkü adları `cliff` ve `face` ile başlar ve araba onların gerçek yüzeyine çarpar.
 

@@ -91,11 +91,13 @@ def run(script, *args):
 
 
 def rocks():
-    """Poly Haven'ın CC0 taramalarından kaya duvarları, karst zemini ve asfalt. Dünyanın özgün dosyaları izvor/ klasöründe kalır, komut tekrar çalıştırılabilir."""
+    """Poly Haven'ın CC0 taramalarından kaya duvarları, karst zemini, asfalt ve yapraklar. Dünyanın özgün dosyaları izvor/ klasöründe kalır, komut tekrar çalıştırılabilir."""
     scans = ROOT / 'inputs/litice'
     run('litice.py', WILD, scans)
     run('tlo.py', WILD, scans)
+    run('lisce.py', WILD, ROOT / 'inputs/lisce')
     run('krosnje.py', WILD)
+    run('daleke.py', WILD)
 
 
 def shaders():
@@ -125,7 +127,7 @@ def main():
     fetch.add_argument('paket', choices=PACKS, nargs='?', default='wild')
     fetch.add_argument('--hedef', type=Path, help='Alternatif kurulum klasörü')
     commands.add_parser('onizle', help='16 m çözünürlüklü arazi önizlemesi üret')
-    commands.add_parser('kaya', help='Taranmış kaya duvarlarını, karst zeminini ve asfaltı indir, ağaç taçlarına derinlik ver')
+    commands.add_parser('kaya', help='Taranmış kaya duvarlarını, karst zeminini, asfaltı ve yaprakları indir, ağaç taçlarına derinlik ver')
     commands.add_parser('sastav', help='Kaya duvarlarını, kaya öbeklerini, orman altını ve orman kenarlarını kur. Hazır dünyaya yalnızca sastav.bin ve sastav.json ekler')
     commands.add_parser('shader', help='Çevre WGSL dosyalarını ve drainage.wgsl dosyasını hazırla')
     test = commands.add_parser('test', help='Paketlenmiş harita üzerinde geometri ve bitki kontrollerini çalıştır')

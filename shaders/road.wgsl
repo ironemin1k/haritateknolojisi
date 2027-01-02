@@ -319,12 +319,17 @@ fn history(r:Road,p:vec2f,old_:f32,fu:f32,fs:f32,mottle:vec4f) -> vec4f {
 }
 /** When a length of road was last laid: every hundred metres or so another year, here and there one lane alone. x age, 0 black and new, 1 worn down to the stone;
     y its own tone; z how near the joint to the next length is. */
-fn laid(r:Road) -> vec3f {
-  let way=f32(r.way)+.5; let most=select(select(select(1.,.86,r.kind==3u),.74,r.kind==2u),.24,r.kind<=1u); let long=83.;
+fn laid(r:Road,fu:f32) -> vec3f {
+  let way=f32(r.way)+.5; let big=r.kind<=1u&&r.half>7.; let most=select(select(select(1.,.86,r.kind==3u),.74,r.kind==2u),.58,r.kind<=1u); let long=83.;
   let t=r.s/long+.31*sin(r.s/217.+way); let i=floor(t); let d=dice(i,way+5.); let before=dice(i-1.,way+5.);
   // Every third length lasts as long as its neighbour: otherwise the road would be striped like a flag.
   let a=select(d,before,d.w<.34); var age=most*(.30+.70*sqrt(a.x)); var tone=a.y;
   if(r.kind>=2u&&a.z>.66&&r.half>2.6){let lane_=step(0.,r.u); if(lane_==step(.83,a.z)){age*=.34; tone=a.w;}}
+  // On a main road lorries wear out the outer lane. It is milled off and laid anew by itself, for a few hundred metres on one side, and the edge of that runs along with you.
+  if(big){
+    let t2=r.s/271.+.23*sin(r.s/463.+way*2.); let side=step(0.,r.u); let e=dice(floor(t2),way*3.+side*17.); let outer=smoothstep(-.5,.5,(abs(r.u)-4.52)/max(fu,.02));
+    let lane_=select(1.-outer,outer,e.y>.30); let new_=step(.46,e.x)*lane_; age=mix(age,select(age*.22,most*(.75+.45*e.w),e.x>.84),new_); tone=mix(tone,e.z,new_);
+  }
   let f=t-i; return vec3f(age,tone,stripe(min(f,1.-f)*long,.05,.05));
 }
 /** Bitumen poured into the cracks: across the road where the cold tears it, along it where the wheels bend it. */
@@ -360,7 +365,7 @@ fn asphalt(p:vec2f,dx:vec2f,dy:vec2f,r:Road,dist:f32) -> Paint {
   var grit=vec4f(.5); if(dist<62.){grit=stir(p,1.53,dx,dy);}
   let coarse=stir(turn,5.9,dx,dy);
   let cloud=textureSampleGrad(noiseMap,smp,turn/41.7+own,dx/41.7,dy/41.7); let wide=textureSampleLevel(noiseMap,smp,p/310.,0.);
-  let lay=laid(r); let modern=1.-lay.x;
+  let lay=laid(r,fu); let modern=1.-lay.x;
   let worn=clamp(lay.x*1.08-.06+.34*(wide.x-.5)+.22*(cloud.z-.5),0.,1.);
   // New asphalt is black and even. Ten winters later the tar is gone from the top and the pale limestone in it shows.
   var c=mix(mix(vec3f(.060,.061,.063),vec3f(.108,.106,.102),smoothstep(0.,.45,worn)),vec3f(.212,.204,.187),smoothstep(.38,1.,worn))*(.90+.20*cloud.y)*(.84+.32*lay.y);
@@ -383,6 +388,8 @@ fn asphalt(p:vec2f,dx:vec2f,dy:vec2f,r:Road,dist:f32) -> Paint {
   c*=1.+mix(.10,.26,worn)*(along.z-.5)+.10*(ribbon.z-.5)+.14*worn*smoothstep(.55,.15,abs(r.u))*(.5+ribbon.w);
   // The seam where one half was laid against the other.
   let seam=stripe(r.u-.12,.02,fu*1.2)*(.35+.65*cloud.z); c*=1.-.42*seam*near;
+  // Between two lanes of a main road the joint opens first. Somebody has run a band of bitumen along it, here thick, there gone.
+  var joint=0.; if(r.kind<=1u&&r.half>7.){let g=textureSampleLevel(noiseMap,smp,vec2f(r.s/61.+own,select(.2,.7,r.u>0.)),3.).xy; let hand=textureSampleLevel(noiseMap,smp,vec2f(r.s/3.1,own+select(.3,.8,r.u>0.)),2.).xy; joint=stripe(abs(r.u)-4.40-.05*(g.y-.5)-.05*(hand.x-.5),.018+.085*smoothstep(.32,.70,hand.y),fu)*smoothstep(.45,.53,g.x+.25*(hand.x-.5));}
   let old_=smoothstep(.10,.46,lay.x); c*=1.-.45*lay.z;
   var seal=0.; var rough=0.;
   if(dist<150.){
@@ -400,7 +407,7 @@ fn asphalt(p:vec2f,dx:vec2f,dy:vec2f,r:Road,dist:f32) -> Paint {
     let e=history(r,p,old_,fu,fs,coarse);
     c=mix(c,vec3f(.058,.059,.062)*(.85+.4*grit.x),e.w*seen*old_); c*=1.-e.x*seen; seal=max(seal,e.y*seen); c*=1.-.52*e.z*seen; rough=e.z;
   }
-  c=mix(c,vec3f(.024,.024,.026),seal*.80);
+  seal=max(seal,joint*.85); c=mix(c,vec3f(.024,.024,.026),seal*.80);
   // White dust and red earth creep in from the verge.
   let rim=r.off+(cloud.x-.5)*1.3+(coarse.x-.5)*.8+.35*smoothstep(.8,2.2,bareTo(p))-.18;
   c=mix(c,mix(vec3f(.33,.30,.25),vec3f(.24,.17,.11),smoothstep(.45,.65,wide.z)),smoothstep(-.80,.10,rim)*mix(.62,.22,modern)*(.45+1.1*grit.y));
