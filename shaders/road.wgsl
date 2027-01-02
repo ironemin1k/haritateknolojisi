@@ -317,6 +317,17 @@ fn history(r:Road,p:vec2f,old_:f32,fu:f32,fs:f32,mottle:vec4f) -> vec4f {
   }
   return o;
 }
+/** A worn road as it was photographed, grey about one, with its slope: two pieces of it, turned at random, one passing into the next. */
+fn tarAt(p:vec2f,dx:vec2f,dy:vec2f) -> vec4f {
+  let k=piece(p,3.1); let i=floor(k); let f=smoothstep(.32,.68,k-i); var o=vec4f(0.);
+  for(var n=0;n<2;n++){
+    let w=select(1.-f,f,n==1); if(w<=0.){continue;}
+    let j=i+f32(n); let t=j*2.4+.3; let way=vec2f(cos(t),sin(t)); let s=1./SPAN[TAR]; let uv=slant(p,way)*s+fract(vec2f(.75487767,.5698403)*j*(j+3.));
+    let gx=slant(dx,way)*s; let gy=slant(dy,way)*s; let c=textureSampleGrad(groundMap,smp,uv,TAR,gx,gy); let m=textureSampleGrad(groundNormal,smp,uv,TAR,gx,gy).xy*2.-1.;
+    o+=w*vec4f(c.r/.085,slant(vec2f(m.x,-m.y),vec2f(way.x,-way.y)),c.a);
+  }
+  return o;
+}
 fn asphalt(p:vec2f,dx:vec2f,dy:vec2f,r:Road,dist:f32) -> Paint {
   let fu=max(.004,abs(dot(dx,r.side))+abs(dot(dy,r.side))); let fw=vec2f(r.side.y,-r.side.x); let fs=max(.004,abs(dot(dx,fw))+abs(dot(dy,fw)));
   let own=fract(f32(r.way)*.618034);
@@ -329,7 +340,7 @@ fn asphalt(p:vec2f,dx:vec2f,dy:vec2f,r:Road,dist:f32) -> Paint {
   let worn=clamp(1.-modern+.45*(wide.x-.5)+.22*(own-.5),0.,1.);
   // Laid in lengths of a few hundred metres, each a little lighter or darker than the last, with the joint of a day's work between them.
   let day=r.s/190.+.35*sin(floor(r.s/190.)*7.); let length_=fract(sin(floor(day)*12.99+f32(r.way)*7.1)*43758.5);
-  var c=mix(vec3f(.062,.063,.066),vec3f(.112,.110,.105),worn)*(.94+.12*cloud.y)*(.90+.20*length_);
+  var c=mix(vec3f(.084,.083,.082),vec3f(.158,.152,.141),worn)*(.94+.12*cloud.y)*(.90+.20*length_);
   // Crushed stone in the binder, a finger wide: seen as grains near the wheels, as an even grey from ten metres on.
   if(close>.01){
     let px=max(length(dx),length(dy)); let a=chips(turn/.0125); let b=chips(p/.0068+7.); let big=smoothstep(.011,.004,px); let small=smoothstep(.006,.002,px);
@@ -337,7 +348,9 @@ fn asphalt(p:vec2f,dx:vec2f,dy:vec2f,r:Road,dist:f32) -> Paint {
     // The binder has worn off in some places and still covers the stones in others, or it would look like leather.
     let shown_=smoothstep(.36,.66,coarse.y*.6+grit.w*.4); c*=mix(1.,mix(1.,.72+.46*chip,(.18+.62*shown_)*(.6+.5*worn))*mix(1.,.80+.32*fine,small*.7),big);
   }
-  c*=1.+(grit.x-.5)*.15*near+(coarse.z-.5)*.11+(coarse.y-.5)*.05;
+  c*=1.+(grit.x-.5)*.10*near+(coarse.z-.5)*.09+(coarse.y-.5)*.05;
+  let scan=tarAt(p,dx,dy); let used=mix(1.,.62,modern);
+  c*=mix(1.,clamp(scan.x,.25,2.2),used*mix(.85,1.,near));
   // Wheels polish two bands in each lane and carry dust off them; engines drip between, brakes leave dark strokes.
   let lanes=select(r.half*.5,select(2.83,6.53,abs(r.u)>4.68),r.kind<=1u&&r.half>7.); let v=abs(abs(r.u)-lanes);
   let wander=.10*sin(r.s*.021+own*6.)+.06*sin(r.s*.067);
@@ -408,11 +421,11 @@ fn asphalt(p:vec2f,dx:vec2f,dy:vec2f,r:Road,dist:f32) -> Paint {
     c=mix(c,gravel*stone,loss);
     rough=max(rough,loss);
   }
-  let paint=urbanPaint(curve,r,fu,fs)*(1.-smoothstep(mix(.44,.50,modern),mix(.64,.74,modern),grit.y*.42+cloud.w*.30+coarse.x*.38+.10*smoothstep(-.6,-.1,r.off)*(1.-modern))*mix(.95,.50,modern))*(1.-.7*rough)*(1.-smoothstep(.1,.70,loss));
+  let paint=urbanPaint(curve,r,fu,fs)*(1.-smoothstep(mix(.44,.50,modern),mix(.64,.74,modern),grit.y*.30+cloud.w*.26+coarse.x*.26+(.5+.5*(1.-scan.w)-.25)*.30+.10*smoothstep(-.6,-.1,r.off)*(1.-modern))*mix(.95,.50,modern))*(1.-.7*rough)*(1.-smoothstep(.1,.70,loss));
   c=mix(c,vec3f(.70,.70,.67)*(.86+.2*grit.x),paint);
   var bump=vec2f(0.);
   if(near>.01){let e=.010; let g1=stir(p+vec2f(e,0.),1.53,dx,dy).x; let g2=stir(p+vec2f(0.,e),1.53,dx,dy).x; bump=vec2f(g1-grit.x,g2-grit.x)*1.05;}
-  return Paint(c,-bump*near,(.35+.65*modern)*(1.-.5*grit.x)*(1.-.5*seal)+.5*seal*near,paint);
+  return Paint(c,-bump*near*.5+scan.yz*used*.9*(1.-.8*paint)*(1.-.7*seal),(.35+.65*modern)*(1.-.5*grit.x)*(1.-.5*seal)+.5*seal*near,paint);
 }
 fn toss(p:vec2i,seed:i32) -> vec4f {
   var v=vec4u(vec2u(p),u32(seed),u32(p.x*7+p.y*13+seed*101));
@@ -443,6 +456,12 @@ fn gravelAt(c:vec2i) -> Pebble {
 }
 /** How thickly it lies: thrown out of the wheel lines, heaped along them, scattered over the edge of the asphalt where somebody cut the bend. */
 fn strewn(r:Road,p:vec2f) -> f32 {
+  let k=thrown(r,p); if(k<.02||r.off<-.2){return k;}
+  // Loose grit does not stay on a face of rock: it runs down to the foot.
+  let uv=landUV(p); let fall=length(textureSampleLevel(landNormal,edgeSmp,uv,0.).xy*2.-1.);
+  return k*(1.-smoothstep(-.2,.3,r.off)*max(smoothstep(.20,.40,fall),.88*smoothstep(.50,.60,bonesAt(p,.05).x)*smoothstep(.12,.30,textureSampleLevel(ecoMap,edgeSmp,uv,0.).x)));
+}
+fn thrown(r:Road,p:vec2f) -> f32 {
   let n=textureSampleLevel(noiseMap,smp,p/5.3,1.); let m=textureSampleLevel(noiseMap,smp,p/1.3+.2,1.).x;
   if(r.kind==5u){
     let lines_=wheelLines(r); let heap=smoothstep(.30,.55,lines_)*smoothstep(.85,.6,lines_);

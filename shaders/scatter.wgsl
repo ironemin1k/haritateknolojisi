@@ -4,7 +4,7 @@ struct Layer {
   b: vec4f,   // rule, smallest, largest, share kept far away
   grid: vec4u, // first workgroup, row width, exclusive end, radius in cells
 };
-struct Strew { caps: vec4u, lens: vec4f, layers: array<Layer,10> };
+struct Strew { caps: vec4u, lens: vec4f, layers: array<Layer,11> };
 @group(1) @binding(0) var<storage,read_write> plants: array<Plant>;
 @group(1) @binding(1) var<storage,read> kinds: array<Kind>;
 @group(1) @binding(2) var<storage,read_write> calls: array<atomic<u32>>;
@@ -56,6 +56,7 @@ fn look(xz:vec2f,reach:f32,tall:f32,spread:f32) -> Site {
   s.ok=s.eco2.w<.47&&y>1.3&&textureSampleLevel(dressMap,edgeSmp,uv,0.).x<.36&&textureSampleLevel(dressMap,edgeSmp,uv,0.).y<.79&&mireAt(xz).x<.13;
   return s;
 }
+var<private> loose:f32;   // earth that could carry a blade, whatever the wood above it says
 /** Where soft turf covers the ground, matching the terrain material. */
 fn turf(s:Site) -> f32 {
   let wood=smoothstep(.22,.55,s.eco.z+(s.n2.x-.5)*.35);
@@ -66,13 +67,13 @@ fn turf(s:Site) -> f32 {
   // survive in a fissure but dense grass stops at the limestone face.
   let forest=smoothstep(.34,.70,s.eco.z+(s.n2.x-.5)*.42)*(1.-.72*smoothstep(.50,.62,s.n2.z*.6+s.n1.w*.4));
   let rock=karst(n1,s.n1,s.n2,s.slope,s.eco.x,s.p.y,clamp(s.eco2.z+(s.n1.x-.5)*.5,0.,1.),forest);
-  let pocket=pocketAt(s.p.xz,s.slope,clamp(s.eco2.z+(s.n1.x-.5)*.5,0.,1.),lyingAt(s.p.xz).y);
-  let stony=smoothstep(.23,.64,rock*(1.-.90*pocket))*(1.-.24*tuft*smoothstep(1.15,.8,s.slope));
+  let stony=boned(bonesAt(s.p.xz,.2).x,rock,.09)*(1.-.24*tuft*smoothstep(1.15,.8,s.slope));
   let bed=smoothstep(.60,.70,s.eco.y);
   let shore=smoothstep(.34,.42,s.eco2.w);
-  let track=smoothstep(.50,.66,s.road+(s.n2.x-.5)*.2);
+  let track=smoothstep(.58,.70,s.road+(s.n2.x-.5)*.2);
   let snow=smoothstep(.35,.5,coldAt(s.eco2.x,s.p.y)+(s.n2.x-.5)*.26);
-  return clamp((1.-stony)*(1.-wood*.86)*(1.-bed)*(1.-shore)*(1.-track)*(1.-snow),0.,1.);
+  loose=(1.-stony)*(1.-bed)*(1.-shore)*(1.-snow)*(1.-smoothstep(.68,.76,s.road+(s.n2.x-.5)*.1))*smoothstep(1.25,.85,s.slope);
+  return clamp((1.-stony)*(1.-wood*.64)*(1.-bed)*(1.-shore)*(1.-track)*(1.-snow),0.,1.);
 }
 fn show(lod:u32,kind:u32,id:u32,fade:u32) {
   let bucket=lod*strew.caps.z+kind; let cap=strew.caps.w;
@@ -84,7 +85,7 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
   // All invocations of this group select the same layer. Empty grids
   // have equal start/end indices and are skipped by the search.
   var layer=0u;
-  while(layer<9u&&block.x>=strew.layers[layer].grid.z){layer+=1u;}
+  while(layer<10u&&block.x>=strew.layers[layer].grid.z){layer+=1u;}
   let L=strew.layers[layer];
   let n=block.x-L.grid.x;
   let tile=vec2u(n%L.grid.y,n/L.grid.y);
@@ -138,6 +139,8 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
   if(rule==0||rule==1){
     let soil=turf(s);
     chance=max(smoothstep(.14,.62,soil),.55*under*smoothstep(.34,.60,patchy.z))*(1.-.82*rubble)*smoothstep(1660.,1420.,s.p.y);
+    // Close by, single blades and short tufts stand on every bit of earth, thick in patches: no bank is bald beside a road.
+    if(layer==10u){chance=max(chance,loose*mix(.16,.74,smoothstep(.34,.60,patchy.y*.6+patchy.w*.4))*(1.-.5*rubble)*smoothstep(1660.,1420.,s.p.y));}
     var special=0u; var grown=1.;
     if(crop==0){
       chance=max(chance,.46*shelf*smoothstep(.34,.64,s.n2.y));
@@ -173,9 +176,9 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
     // Carry displacement per clump instead of evaluating all scans
     // for each vertex. Wheel prints are added per blade in grass.wgsl.
     var root=Plant(s.p,0u);
-    if(s.slope>.15 && crop==0 && s.dist>9. && s.dist<94.){
+    if(crop==0 && s.dist>9. && s.dist<150.){
       let highGround=raised(s.p);
-      root.p=mix(s.p,highGround-vec3f(0.,printAt(s.p.xz,1.).x,0.),smoothstep(.15,.29,s.slope)*smoothstep(9.,16.,s.dist)*(1.-smoothstep(62.,94.,s.dist)));
+      root.p=mix(s.p,highGround-vec3f(0.,printAt(s.p.xz,1.).x,0.),smoothstep(9.,16.,s.dist));
     }
     let tall=select(high,1.,crop==1||crop==6||crop==5)*grown*(1.-.35*shelf);
     let green=select(u32(lush*2030.),special,special>0u);
@@ -218,7 +221,7 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
   }
   if(q>chance){return;}
   var foot=s.p;
-  if(rule!=5 && s.slope>.15){foot=mix(s.p,raised(s.p),smoothstep(.15,.29,s.slope));}
+  if(rule!=5){foot=raised(s.p);}
   if(rule==5){
     size=mix(size,min(size,.62),smoothstep(.30,.45,s.road));                 // big ones lie farther off, where stones.cpp can answer for them
     // Fit all three coordinates. On a cut the displacement can be

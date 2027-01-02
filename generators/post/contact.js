@@ -7,7 +7,7 @@ fn contactVisibility(pixel:vec2f,res:vec2f,grid:vec2f,lens:vec2f,src:texture_2d<
   let dim=vec2i(res);
   let at=min(vec2i(pixel*res/grid),dim-1);
   let z=textureLoad(src,at,0).a;
-  if(z<=1.97 || z>6.16){return vec4f(1.,1.,1.,z);}
+  if(z<=1.97 || z>6.95){return vec4f(1.,1.,1.,z);}
   let dist=exp(z-2.);
   let centre=viewPosition(at,z,res,lens);
   // One-sided finite differences avoid taking normals across silhouettes.
@@ -25,7 +25,7 @@ fn contactVisibility(pixel:vec2f,res:vec2f,grid:vec2f,lens:vec2f,src:texture_2d<
   let dy=select(select(c,-d,lc>ld),c-d,max(lc,ld)<min(lc,ld)*2.6);
   let n=cross(dx,dy);
   let normal=n*inverseSqrt(max(dot(n,n),1e-18));
-  let radius=clamp(.52+.039*dist,.52,1.65);
+  let radius=clamp(.52+.046*dist,.52,3.6);
   let reach=clamp(radius*res.y/(2.*lens.y*centre.z),5.,108.*max(1.,res.y/1080.));
   // Fixed screen pattern, no temporal history to leak on a camera cut.
   let noise=fract(52.9829189*fract(dot(pixel,vec2f(.06711056,.00583715))));
@@ -57,7 +57,7 @@ fn contactVisibility(pixel:vec2f,res:vec2f,grid:vec2f,lens:vec2f,src:texture_2d<
     tint+=bounce*horizon;
     dir=vec2f(dir.x-dir.y,dir.x+dir.y)*.70710678;
   }
-  let strength=(1.-smoothstep(34.,63.,dist))*smoothstep(2.,2.45,z);
+  let strength=(1.-smoothstep(72.,138.,dist))*smoothstep(2.,2.45,z);
   let coverage=clamp((visibility*1.48-tint*.28)*.125,vec3f(0.),vec3f(.68));
   return vec4f(1.-coverage*strength,z);
 }
@@ -77,7 +77,7 @@ fn deltaAt(at:vec2i,off:vec2i,res:vec2f,lens:vec2f,centre:vec3f,src:texture_2d<f
 export const resolveContact=/* wgsl */`
 // Cross-bilateral reconstruction. Ignore the sky and protect emissive light.
 fn contactAt(uv:vec2f,z:f32,tex:texture_2d<f32>,rgb:vec3f)->vec3f {
-  if(z<=2. || z>6.16){return vec3f(1.);}
+  if(z<=2. || z>6.95){return vec3f(1.);}
   let centre=uv*vec2f(textureDimensions(tex))-.5;
   let start=vec2i(round(centre));
   let hi=vec2i(textureDimensions(tex))-1;

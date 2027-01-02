@@ -1,0 +1,18 @@
+Scanned limestone, karst and asphalt, Poly Haven
+CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+https://polyhaven.com/license
+
+The originals are not distributed. tools/karta/litice.py and tlo.py download
+them from Poly Haven, check every file against its MD5 sum and turn them into
+reduced meshes and compressed layers in bin/data/wild.
+
+Coastal Cliff 01, https://polyhaven.com/a/coastal_cliff_01
+    Rob Tuytel, Rico Cilliers
+Coastal Cliff 02, https://polyhaven.com/a/coastal_cliff_02
+    Rob Tuytel
+Rocky Terrain, https://polyhaven.com/a/rocky_terrain
+    Amal Kumar
+Rocky Terrain 03, https://polyhaven.com/a/rocky_terrain_03
+    Amal Kumar
+Asphalt 04, https://polyhaven.com/a/asphalt_04
+    Sergej Majboroda, Jenelle van Heerden

@@ -141,6 +141,8 @@ struct V {
   @location(8) rest: vec3f,
   @location(9) @interpolate(flat) wound: vec4f,
   @location(7) @interpolate(flat) year: vec4f,   // autumn colour, share of it; above one only the twig is left
+  @location(10) @interpolate(flat) home: vec4f,  // the ground it stands on, for light.wgsl
+  @location(11) worn: f32,                       // on a scanned wall: how little its picture knows of this place
 };
 /** Every crown turns and sheds in its own week, the high ones first. */
 fn ownWeek(r:Rooted) -> f32 {
@@ -242,15 +244,16 @@ fn shedding(k:Known) -> f32 {
   let seed=k.r.shade^u32(d.z*255.+.5);
   o.info=vec3u(u32(d.w*255.+.5),seed,s.y&511u);
   o.tint=vec4f(tone(k),k.kind.info.y);
-  o.ao=d.x;
+  o.ao=d.x; o.worn=d.y;
   o.root=vec4f(k.r.p,0.);
   let own=fract(d.z*7.31+k.r.yaw);
   if(n.w>.5){
     o.root.w=f32(light>>9u)/32768.;
     if(k.kind.leaf.w>=0.){
-      o.tint=vec4f(leafTint(k,(own-.5)*.46),k.kind.info.y);
+      o.tint=vec4f(leafTint(k,(own-.5)*.46)*(.74+.52*fract(own*5.37)),k.kind.info.y);
     }
   }else if(k.kind.info.y>1.5){o.root.w=k.kind.centre.w*k.size;}      // a stone carries its radius
+  if(frame.dir.w<.5){settle(k.r.p,f32(light>>9u)/32768.); o.home=home;}
   o.year=vec4f(ownColour(k),min(0.,k.kind.leaf.w));
   if(k.block){o.year.w=3.;}
   if(n.w>.5&&k.kind.leaf.w>0.){
@@ -301,6 +304,16 @@ fn bedding(wp:vec3f,wood:f32,lush:f32,lay:vec2f,grain:vec3f) -> vec4f {
   return mix(mix(turf,litter,leafy),rubble,smoothstep(.30,.70,lay.x+(grain.z-.5)*.5)*.85);
 }
 
+/** The unrolled cliff (layer 18 of the ground, tools/karta/tlo.py) laid on from three sides, for the places that no camera saw: under a ledge, in the flank of a block. */
+struct Broken { c:vec4f, n:vec3f };
+fn broken(wp:vec3f,N:vec3f,dx:vec3f,dy:vec3f) -> Broken {
+  let s=1./7.2; var k=pow(abs(N),vec3f(5.)); k/=k.x+k.y+k.z; var c=vec4f(0.); var n=N;
+  if(k.x>.02){let uv=vec2f(wp.z,-wp.y)*s+.31; let gx=vec2f(dx.z,-dx.y)*s; let gy=vec2f(dy.z,-dy.y)*s; c+=k.x*textureSampleGrad(groundMap,smp,uv,18,gx,gy); let m=textureSampleGrad(groundNormal,smp,uv,18,gx,gy).xy*2.-1.; n+=k.x*vec3f(0.,m.y,m.x);}
+  if(k.y>.02){let uv=wp.xz*s; let gx=dx.xz*s; let gy=dy.xz*s; c+=k.y*textureSampleGrad(groundMap,smp,uv,18,gx,gy); let m=textureSampleGrad(groundNormal,smp,uv,18,gx,gy).xy*2.-1.; n+=k.y*vec3f(m.x,0.,-m.y);}
+  if(k.z>.02){let uv=vec2f(wp.x,-wp.y)*s+.67; let gx=vec2f(dx.x,-dx.y)*s; let gy=vec2f(dy.x,-dy.y)*s; c+=k.z*textureSampleGrad(groundMap,smp,uv,18,gx,gy); let m=textureSampleGrad(groundNormal,smp,uv,18,gx,gy).xy*2.-1.; n+=k.z*vec3f(m.x,m.y,0.);}
+  return Broken(c,normalize(n));
+}
+
 /** Sun through and over a crown of leaves. */
 fn foliage(colour:vec3f,n:vec3f,wp:vec3f,ao:f32,soft:f32,sky:f32) -> vec3f {
   let grey=dot(colour,vec3f(.3,.59,.11));
@@ -309,17 +322,18 @@ fn foliage(colour:vec3f,n:vec3f,wp:vec3f,ao:f32,soft:f32,sky:f32) -> vec3f {
   let wet=floor(sky)/255.;
   let sun=leafSun(wp+L*soft,n,fract(sky));
   let ndl=dot(n,L);
-  let front=clamp(ndl*.72+.28,0.,1.);
-  let through=pow(clamp(dot(V,-L)*.5+.5,0.,1.),4.)*.85+.15;
-  let glow=albedo*vec3f(1.22,1.2,.62)*through*clamp(.62-ndl*.38,0.,1.)*.75;
-  let shade=mix(.34,1.,ao);
+  let front=clamp(ndl*.80+.20,0.,1.);
+  // A leaf passes on about as much light as it throws back, yellower, and most of it straight on.
+  let through=pow(clamp(dot(V,-L)*.5+.5,0.,1.),5.)*1.15+.13;
+  let glow=albedo*vec3f(1.30,1.26,.50)*through*clamp(.66-ndl*.42,0.,1.)*.80;
+  let shade=mix(.24,1.,smoothstep(.22,.78,ao));
   let H=normalize(L+V);
   let shine=pow(clamp(dot(n,H),0.,1.),18.+40.*wet)*(.045+.12*wet);
-  var c=solar.suncol.xyz*sun*(albedo*front*.9+glow+shine)*shade;
+  var c=solar.suncol.xyz*sun*(albedo*front*.98+glow+shine)*shade;
   // The dark-adapted eye keeps the dark pines apart from the sky behind them.
-  c+=albedo*skyLight(n,ao)*(1.13+.33*ao)*(1.+1.17*solar.phase.x);
-  // A leaf seen from below glows with the sky above it, also where no sun comes: a crown is never a black hole.
-  c+=albedo*vec3f(.92,1.16,.62)*solar.skyamb.xyz*(.26-.20*n.y)*(.25+.75*ao);
+  c+=albedo*skyLight(n,ao)*1.30*(1.+1.17*solar.phase.x);
+  // Deep in a crown light goes from leaf to leaf and turns green on the way.
+  c+=albedo*vec3f(.62,1.,.34)*(solar.skyamb.xyz*.17+solar.suncol.xyz*fract(sky)*.020)*(.4+.6*ao);
   c+=albedo*localLight(wp,n);
   return c;
 }
@@ -417,6 +431,7 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
 }
 @fragment fn fs(v:V,@builtin(front_facing) facing:bool) -> Lit {
   if(severed(v)){discard;}
+  home=v.home;
   let share=trade(v.pos.xy,v.info.z);
   let layer=v.info.x;
   if(layer<128u && atLens(v.wp,v.pos.xy)){discard;}
@@ -445,14 +460,16 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
       let grain=textureSampleGrad(noiseMap,smp,q,ux*freq,uy*freq).yz;
       g=dot(grain-.5,vec2f(1.3,1.))*far;
     }
-    let a=sharpen(c.a-.48*g)*smoothstep(.16,.46,edge);
+    let a=sharpen(c.a-.40*g)*smoothstep(.16,.46,edge);
     let mask=coverage(a,v.pos.xy)&share;
     if(a<.1 || mask==0u){discard;}
     let m=unpackNormal(textureSampleBias(leafNormal,smp,v.uv,layer,frame.grain.x).xy);
     n=normalize(n+(tx*m.x-ty*m.y)*.75);
     // Keep single leaves apart once they are smaller than a pixel.
     let mean=textureSampleLevel(leafMap,smp,v.uv,layer,5.).rgb;
-    var albedo=leafYear(max(mix(mean,c.rgb,1.45),c.rgb*.35)*clamp(1.-1.*g,.35,1.7),v.tint.xyz,v.year);
+    // Grain alone makes a carpet of a crown. Boughs are lighter and darker by the armful, old leaves and young.
+    let armful=textureSampleLevel(noiseMap,smp,(v.rest.xz+v.rest.y*vec2f(.43,-.31))/5.3+v.root.xz*.071,2.).xy;
+    var albedo=leafYear(max(mix(mean,c.rgb,1.45),c.rgb*.35)*clamp(1.-.55*g,.45,1.5)*(.62+.76*smoothstep(.30,.70,armful.x)),v.tint.xyz*mix(vec3f(.90,1.,1.06),vec3f(1.12,1.02,.80),smoothstep(.35,.65,armful.y)),v.year);
     if(v.year.w<-.5){albedo=seasonal(albedo,v.wp.y);}
     var snow=0.;
     if(whiteAt(v.wp.y)>0.){
@@ -468,11 +485,14 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
   let rock=layer>=128u;
   if(rock){
     c=textureSampleBias(rockMap,smp,v.uv,layer-128u,frame.grain.x).rgb; m=unpackNormal(textureSampleBias(rockNormal,smp,v.uv,layer-128u,frame.grain.x).xy);
+    // Pits and pores run together with distance. Left as sharp as close by they crawl over a far wall like worms.
+    if(layer>=140u){m=normalize(vec3f(m.xy*mix(1.,.42,smoothstep(14.,90.,distance(v.wp,frame.eye.xyz))),m.z));}
   }else{
     c=textureSampleBias(barkMap,smp,v.uv,layer-64u,frame.grain.x).rgb; m=unpackNormal(textureSampleBias(barkNormal,smp,v.uv,layer-64u,frame.grain.x).xy);
   }
   let N=n;
   n=normalize(tx*m.x-ty*m.y+n*m.z);
+  if(rock&&layer>=140u&&v.tint.w>1.9&&v.worn>.03){let b=broken(v.wp,N,dx,dy); let k=smoothstep(.25,.75,v.worn+(b.c.a-.5)*.5); c=mix(c,mix(vec3f(dot(b.c.rgb,vec3f(.3,.6,.1))),b.c.rgb,.42)*.9,k); n=normalize(mix(n,b.n,k));}
   let rain=weatherAt(v.wp.xz);
   var wet=rain.y;
   if(rock){
@@ -483,7 +503,10 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
     let mean=max(.04,dot(textureSampleLevel(rockMap,smp,v.uv,layer-128u,9.).rgb,vec3f(.3,.6,.1)));
     let grain=clamp(l/mean,.25,2.2);
     let wood=v.tint.w<1.9||layer-128u>=250u;
-    if(!wood){c=mix(vec3f(1.),c/max(l,.02),.10)*rockTone(v.wp,e.y)*.45*mix(1.,grain,.62)*mix(vec3f(1.),v.tint.xyz,.4);}
+    // The scanned walls of tools/karta/litice.py keep the colours of their own weather: grey crust, ochre where it broke off, black where water runs.
+    let wall=layer>=140u&&!wood;
+    if(wall){c=mix(vec3f(1.),c/max(l,.02),.74)*rockTone(v.wp,e.y)*.235*pow(grain,1.18)*mix(vec3f(1.),v.tint.xyz,.22);}
+    else if(!wood){c=mix(vec3f(1.),c/max(l,.02),.22)*rockTone(v.wp,e.y)*.35*mix(1.,grain,.85)*mix(vec3f(1.),v.tint.xyz,.4);}
     let moss=smoothstep(.45,.85,N.y+.6*(q.x-.5))*smoothstep(.42,.75,e.z+.4*(q.y-.5))*smoothstep(1500.,1000.,v.wp.y);
     let under=textureSampleLevel(ecoMap,edgeSmp,uv,0.).z;
     let pocket=textureSampleBias(noiseMap,smp,v.wp.xz*.78+v.wp.y*.36,frame.grain.x);
@@ -500,7 +523,7 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
     if(v.year.w<2.5&&v.info.z!=0u){
       let bed=bedding(v.wp,under,e.z,lay,q); let lift=v.wp.y-landAt(v.wp.xz);
       let size=clamp(v.root.w,.12,1.4); let rim=(.03+.13*size)*(.35+1.3*pocket.y)+(bed.a-.5)*.09*size;
-      let k=1.-smoothstep(rim*.35,rim,lift+.10*size*(1.-N.y)); c=mix(c*mix(1.,.72,1.-smoothstep(0.,rim*2.4,lift)),bed.rgb*mix(.62,1.,bed.a),k);
+      let k=(1.-smoothstep(rim*.35,rim,lift+.10*size*(1.-N.y)))*mix(.22,1.,smoothstep(.05,.55,N.y)); c=mix(c*mix(1.,.72,1.-smoothstep(0.,rim*2.4,lift)),bed.rgb*mix(.62,1.,bed.a),k);
       n=normalize(mix(n,vec3f(0.,1.,0.)*.6+n*.6,k*.6));
     }
     let snow=smoothstep(.45,.75,N.y+.5*(q.z-.5))*smoothstep(.35,.6,coldAt(e.x,v.wp.y)+.3*(q.x-.5));
@@ -528,10 +551,8 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
   let sun=sunlit(v.wp+N*.05,N)*weatherLight(v.wp);
   c*=mix(1.,select(.6,.46,rock),wet);
   let ground=clamp((v.wp.y-v.root.y)*1.4+.45,.35,1.);
-  let ao=mix(select(0.,.45,rock),1.,v.ao)*select(1.,mix(ground,1.,.35),rock);
-  // Sunlit turf and gravel light the stones from below.
-  let below=select(vec3f(0.),solar.suncol.xyz*vec3f(.072,.066,.046)*(1.-n.y)*smoothstep(-.02,.5,L.y)*(.35+.65*sun),rock);
-  var o=c*(below+solar.suncol.xyz*clamp(dot(n,L),0.,1.)*clamp(dot(N,L)*5.+.6,0.,1.)*sun*.92+skyLight(n,ao)*ao+localLight(v.wp,n));
+  let ao=mix(select(.20,select(.45,.22,layer>=140u&&v.tint.w>1.9),rock),1.,v.ao)*select(1.,mix(ground,1.,.35),rock);
+  var o=c*(solar.suncol.xyz*clamp(dot(n,L),0.,1.)*clamp(dot(N,L)*5.+.6,0.,1.)*sun*.92+skyLight(n,ao)*ao+localLight(v.wp,n));
   if(wet>.01){
     // Rain leaves stone and bark under a running film.
     let grazing=pow(1.-clamp(dot(n,V),0.,1.),4.);
@@ -557,6 +578,7 @@ struct I {
   @location(10) spray: vec3f, // continuous billboard coordinates in metres, radius
   @location(11) @interpolate(flat) year: vec4f,  // autumn colour, share of leaves shed
   @location(12) @interpolate(flat) turned: vec2f, // share of autumn, weather and open sun
+  @location(13) @interpolate(flat) home: vec4f,  // the ground it stands on, for light.wgsl
 };
 const FR=8.;
 fn openMap(e:vec2f) -> vec3f {
@@ -634,6 +656,7 @@ fn imageVertex(i:u32,vertex:u32) -> I {
   o.spray=vec3f((q*.5+.5)*R,R);
   o.year=vec4f(ownColour(k),shedding(k));
   o.turned=vec2f(turning(k,.5),f32(light>>9u)/32768.);
+  if(!ortho){settle(k.r.p,o.turned.y); o.home=home;}
   return o;
 }
 @vertex fn vsImage(@builtin(instance_index) i:u32,@builtin(vertex_index) v:u32) -> I {return imageVertex(i,v);}
@@ -668,6 +691,7 @@ fn crownAt(v:I) -> Crown {
   return Crown(vec4f(c.rgb/a,c.a),n/a);
 }
 @fragment fn fsImage(v:I) -> Lit {
+  home=v.home;
   let share=trade(v.pos.xy,u32(v.info.y+.5));
   let k=crownAt(v);
   // The photograph runs out of needles and leaves before the eye does: break its flat boughs up again.
@@ -684,8 +708,11 @@ fn crownAt(v:I) -> Crown {
   let n=leaderNormal(turn(k.n.xyz*2.-1.,v.info.z),v.bend);
   // Boughs that lie deep in the crown stand in the shade of those in front.
   let deep=smoothstep(.30,.80,k.n.w);
-  let ao=clamp(dot(k.c.rgb,vec3f(1.))*3.4,.3,1.)*mix(.45,1.,deep);
-  let raw=k.c.rgb*mix(1.,1.75,deep)*clamp(1.-.95*g,.35,1.7);
+  // Shade is what is darker than the same crown on the whole, not what has dark leaves: a lentisk or a holm oak is no hole in the picture.
+  let whole=textureSampleLevel(crownMap,edgeSmp,(v.f0.xy+.5)/FR,i32(v.info.x+.5),6.).rgb;
+  let ao=clamp(dot(k.c.rgb,vec3f(1.))/max(dot(whole,vec3f(1.)),.03)*.62,.34,1.)*mix(.50,1.,deep);
+  let armful=textureSampleLevel(noiseMap,smp,q/5.3+v.info.z,2.).x;
+  let raw=k.c.rgb*mix(1.,1.75,deep)*clamp(1.-.60*g,.45,1.5)*(.66+.68*smoothstep(.30,.70,armful));
   // Light falls through a crown without leaves.
   let open=mix(ao,1.,.65*bare);
   var albedo=leafYear(raw,v.tint.xyz,vec4f(v.year.xyz,min(1.,v.turned.x*(.62+.9*abs(g+.3)))));

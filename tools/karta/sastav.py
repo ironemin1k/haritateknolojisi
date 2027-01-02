@@ -15,6 +15,7 @@ import texture2ddecoder
 from bc import normal_chain
 from store import Pack
 from survey_detail import Survey, terrain, smooth
+import usjek
 
 H, W, STEP = 4096, 5120, 4.
 PLANT = np.dtype([('p', '<f4', 3), ('w', '<u4')])
@@ -71,16 +72,37 @@ class World:
         slope = self.at(self.slope, p) * 1.12; near = self.road.query(p, k=1, workers=-1); way = near[0] - self.s.mark[near[1], 5]
         return .44 * (.7 + 1.2 * smooth(1.2, 3., slope)) * smooth(.62, 1.25, slope) * smooth(.5, 4.6, way)
 
+    def bones(self, p):
+        """How far the scanned karst of tlo.py stands out of the earth at a place: bonesAt() and boned() of relief.wgsl. What grows or lies there stands on it."""
+        t = self.s.meta('scans')['textures']['ground']
+        if t['layers'] < 18: return np.zeros(len(p))
+        if not hasattr(self, 'hills'):
+            size = t['w'] >> 3; self.hills = [np.frombuffer(texture2ddecoder.decode_bc7(self.s.view('scans', t['levels'][layer][3], 'u1').tobytes(), size, size), np.uint8).reshape(size, size, 4)[..., [2, 3]].astype(np.float32) / 255 for layer in (16, 17)]
+            n = self.maps['textures']['noise']; self.calm = self.s.view('maps', n['levels'][0][3], 'u1').reshape(n['h'] >> 3, n['w'] >> 3, 4).astype(np.float32) / 255
+        def read(a, uv): q = uv * [a.shape[1], a.shape[0]] - .5; return np.column_stack([ndi.map_coordinates(a[..., c], [q[:, 1], q[:, 0]], order=1, mode='grid-wrap') for c in range(a.shape[2])])
+        p = np.asarray(p, np.float64); n = read(self.calm, p / 690.); pick = (n[:, 0] + n[:, 2]) * 10; first = np.floor(pick); f = smooth(.40, .60, pick - first); found = np.zeros((len(p), 2))
+        for k in (0, 1):
+            i = first + k; a = .55 + ((i * .618034 + .13) % 1 - .5) * 1.1; c, s = np.cos(a), np.sin(a); off = np.column_stack([.75487767 * (i + 3) * (i + 6), .5698403 * (i + 3) * (i + 6)]) % 1
+            for layer, width in ((0, 46.), (1, 52.)): m = i % 2 == layer; found[m] += read(self.hills[layer], np.column_stack([c * p[:, 0] - s * p[:, 1], s * p[:, 0] + c * p[:, 1]])[m] / width + off[m]) * (f if k else 1 - f)[m, None]
+        v = self.site(p); near, i = self.road.query(p, workers=-1); way = near - self.s.mark[i, 5]; field = np.where(found[:, 0] <= .04045, found[:, 0] / 12.92, ((found[:, 0] + .055) / 1.055) ** 2.4)
+        share = smooth(.34, .66, field + (v['bare'] - .60) * .85) * smooth(.02, .14, v['bare']); crag = smooth(.62, 1.25, v['slope'] * 1.12) * smooth(.5, 4.6, way)
+        return .85 * found[:, 1] * share * smooth(1.5, 5.5, way) * (1 - crag) * smooth(1.2, 3.2, v['y']) * ~(self.at(self.tame.astype(np.float32), p) > .5)
+
     def seen(self, p):
         """One beside a road, nothing a hundred metres from it: a verge is looked at from five metres, a hill from five hundred."""
         d, i = self.road.query(p, workers=-1); return smooth(100., 12., d - self.s.mark[i, 5])
 
-    def free(self, p, r, road, house=1.5):
-        """Nothing within r of a wheel, a wall, a field, the tide or a lake."""
-        q = np.column_stack([(p[:, 1] - self.s.origin[1]) / STEP, (p[:, 0] - self.s.origin[0]) / STEP]); inside = (q.min(1) > 3) & (q[:, 0] < H - 4) & (q[:, 1] < W - 4); q = np.clip(np.rint(q).astype(int), 0, [H - 1, W - 1]); keep = inside & ~self.tame[q[:, 0], q[:, 1]] & (self.h[q[:, 0], q[:, 1]] > 2.4) & (self.shore[q[:, 0], q[:, 1]] < .34)
+    def sown(self, rng, step): return scattered(rng, step)
+
+    def houses(self, p, r):
+        d, i = self.box.query(p, k=4, distance_upper_bound=60., workers=-1); return np.where(np.isfinite(d), d - self.reach[np.minimum(i, len(self.reach) - 1)], 99.).min(1) > r
+
+    def free(self, p, r, road, house=1.5, wild=True):
+        """Nothing within r of a wheel, a wall, a field, the tide or a lake. wild=False: a tended verge will do as well."""
+        q = np.column_stack([(p[:, 1] - self.s.origin[1]) / STEP, (p[:, 0] - self.s.origin[0]) / STEP]); inside = (q.min(1) > 3) & (q[:, 0] < H - 4) & (q[:, 1] < W - 4); q = np.clip(np.rint(q).astype(int), 0, [H - 1, W - 1]); keep = inside & ~(wild & self.tame[q[:, 0], q[:, 1]]) & (self.h[q[:, 0], q[:, 1]] > 2.4) & (self.shore[q[:, 0], q[:, 1]] < .34)
         d, i = self.road.query(p, k=3, distance_upper_bound=60., workers=-1); mark = self.s.mark[np.minimum(i, len(self.s.mark) - 1)]; bend = 2.6 * smooth(1 / 70, 1 / 20, np.abs(mark[..., 6]))      # off the outside of a bend cars land
         keep &= (d - mark[..., 5] - bend).min(1) > road + r
-        d, i = self.box.query(p, k=4, distance_upper_bound=60., workers=-1); keep &= np.where(np.isfinite(d), d - self.reach[np.minimum(i, len(self.reach) - 1)], 99.).min(1) > house + r
+        keep &= self.houses(p, house + r)
         for x, z, a, level in self.water: keep &= (np.hypot(p[:, 0] - x, p[:, 1] - z) > a) | (self.at(self.h, p) > level + .7)
         return keep
 
@@ -168,7 +190,7 @@ def compose(w):
     return {k: s.all() for k, s in out.items()}
 
 
-def seat(w, rng, made):
+def seat(w, rng, made, cut=None, spare=0):
     """Put every piece on the drawn triangles, clear of roads, houses and trunks, and drop what would stand inside a bigger one."""
     done = {}; trunks = cKDTree(w.old['trees']['p'][:, [0, 2]]); rocks = None
     for stand in ('rocks', 'trees', 'shrubs'):
@@ -187,19 +209,20 @@ def seat(w, rng, made):
         ok = (steep < {'rocks': 1.15, 'trees': 1.0, 'shrubs': 1.25}[stand]) & (here > 2.3)
         y = np.minimum(here, here * lean.clip(0, 1) + around.min(0) * (1 - lean.clip(0, 1))) if stand != 'rocks' else here * .62 + around.min(0) * .38
         y = y - sink * np.where(stand == 'rocks', np.maximum(r, .3), 1.) - (.07 * np.clip(steep, 0, 1.2) if stand != 'rocks' else 0)
-        out = w.skin(p); y = y + .30 * out; p = p + w.downhill(p) * (.95 * out)[:, None]
+        out = w.skin(p); y = y + .30 * out + {'rocks': .92, 'trees': .75, 'shrubs': .92}[stand] * w.bones(p); p = p + w.downhill(p) * (.95 * out)[:, None]
         tree = np.zeros(int(ok.sum()), PLANT); tree['p'] = np.column_stack([p[:, 0], y, p[:, 1]])[ok]
         tree['w'] = kind[ok].astype('u4') | (np.floor(yaw[ok] / (2 * np.pi) * 256).astype(np.int64) & 255).astype('u4') << 6 | np.clip(np.rint((scale[ok] - .3) / 1.7 * 255), 0, 254).astype('u4') << 14 | rng.integers(0, 1024, int(ok.sum())).astype('u4') << 22
         done[stand] = tree; say(stand, len(tree), {w.models[i]['name']: int(c) for i, c in enumerate(np.bincount(kind[ok], minlength=60)) if c})
         if stand == 'rocks': rocks = cKDTree(p[ok])
+        if cut: done[stand] = tree[~usjek.inside(cut, tree['p'][:, [0, 2]].astype(float), tree['p'][:, 1])]
     # Far from every road only the big shapes are ever seen. What is left of the budget goes where somebody drives.
-    room = MOST - sum(len(a) for a in w.old.values()) - len(done['trees']); small = {}
+    room = MOST - sum(len(a) for a in w.old.values()) - len(done['trees']) - spare; small = {}
     for stand in ('rocks', 'shrubs'):
         a = done[stand]; r = w.radius[a['w'] & 63] * (.3 + 1.7 * (a['w'] >> 14 & 255) / 255.); d = w.road.query(a['p'][:, [0, 2]], distance_upper_bound=1500., workers=-1)[0]
         small[stand] = np.where(r > 1.5, 0., np.minimum(d, 1500.) * (1.25 - .5 * r)) * rng.uniform(.25, 1., len(a))
     both = np.concatenate(list(small.values())); line = np.partition(both, room)[room] if len(both) > room else np.inf
     for stand, far in small.items(): done[stand] = done[stand][far < line]
-    say('kept', {k: len(a) for k, a in done.items()}, 'thinned beyond', round(float(line)), 'm'); assert sum(len(a) for a in done.values()) + sum(len(a) for a in w.old.values()) <= MOST
+    say('kept', {k: len(a) for k, a in done.items()}, 'thinned beyond', round(float(line)), 'm'); assert sum(len(a) for a in done.values()) + sum(len(a) for a in w.old.values()) + spare <= MOST
     return done
 
 
@@ -217,9 +240,19 @@ def surroundings(w, made):
     return np.clip(lay, 0, 1)
 
 
+def packed(rng, v, yaw=None):
+    a = np.zeros(len(v['p']), PLANT); a['p'] = np.column_stack([v['p'][:, 0], v['y'], v['p'][:, 1]]); yaw = rng.random(len(a)) * 2 * np.pi if yaw is None else yaw
+    a['w'] = v['kind'].astype('u4') | (np.rint(yaw / (2 * np.pi) * 256).astype(np.int64) & 255).astype('u4') << 6 | np.clip(np.rint((v['scale'] - .3) / 1.7 * 255), 0, 254).astype('u4') << 14 | rng.integers(0, 1024, len(a)).astype('u4') << 22; return a
+
+
 def bake(src, dst):
-    w = World(src); say('survey'); rng = np.random.default_rng(417); made = seat(w, rng, compose(w)); lay = surroundings(w, made); say('surroundings, mean', lay.mean((0, 1)).round(4))
-    P = Pack(dst, 'sastav'); P.db['version'] = 1; P.texture('sastav', 'bc5-rg-unorm', W, H, [normal_chain(lay * 2 - 1)])
+    w = World(src); say('survey'); cut, extra = None, {}
+    if 'cliff6' in w.id:                                                                   # the pieces of litice.py are there
+        g = np.random.default_rng(77); cut = usjek.walls(w, g, say); more = usjek.dress(w, g, cut, bushes); extra = {k: packed(g, v) for k, v in more.items()}; extra['walls'] = packed(g, cut, cut['yaw']); say('beside them', {k: len(v) for k, v in extra.items()})
+    rng = np.random.default_rng(417); made = seat(w, rng, compose(w), cut, sum(len(a) for a in extra.values()))
+    for k in ('rocks', 'shrubs'): made[k] = np.concatenate([made[k], extra.get(k, made[k][:0])])
+    made['rocks'] = np.concatenate([made['rocks'], extra.get('walls', made['rocks'][:0])]); lay = surroundings(w, made); say('surroundings, mean', lay.mean((0, 1)).round(4))
+    P = Pack(dst, 'sastav'); P.db['version'] = 1; P.db['walls'] = len(extra.get('walls', ())); P.texture('sastav', 'bc5-rg-unorm', W, H, [normal_chain(lay * 2 - 1)])
     for k in KINDS: P.db[k] = P.put(made[k])
     P.close(); say('done')
 

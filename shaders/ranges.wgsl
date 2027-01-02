@@ -491,8 +491,8 @@ fn ranges(wp:vec3f,normal:vec3f,dist:f32) -> vec4f {
   var shadow=1.;
   if(diffuse>.001){shadow=rangeSun(p,terrain.x);}
   let sun=shadow*weatherLight(wp);
-  let bounce=solar.suncol.xyz*vec3f(.034,.031,.024)*(1.-occ)*1.5*smoothstep(-.1,.4,L.y);
-  var lit=c*(solar.suncol.xyz*diffuse*sun*.90+skyLight(n,occ)+bounce);
+  home=vec4f(mix(vec3f(.085,.086,.045),vec3f(.24,.235,.215),rockMask),sun*max(0.,dot(N,L)));
+  var lit=c*(solar.suncol.xyz*diffuse*sun*.90+skyLight(n,occ));
   let gloss=rain.y*(1.-snow)*(1.-.82*forest*(1.-worked));
   if(gloss>.01){
     let V=normalize(frame.eye.xyz-wp);

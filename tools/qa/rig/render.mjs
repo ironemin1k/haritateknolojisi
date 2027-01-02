@@ -1,20 +1,22 @@
 // Draw the world of bin/data/wild with the shaders of the game, without the game.
-// Ground with its relief, woods, grass and everything scattered, houses, near and regional shadows, contact shade and
-// the film curve of generators/post. Missing here: sea, clouds of the recorded dome, cars, people, roots and bloom.
+// Ground with its relief, woods, grass and everything scattered, houses, near and regional shadows, and the
+// passes of generators/post (film.mjs). Missing here: sea, clouds of the recorded dome, cars, people and roots.
 //   node tools/qa/rig/render.mjs OUT [--kok DIR] [--dunya DIR] [--boy 1280x720] [scene ...]
+// --ham DIR keeps the raw light of every picture for film.mjs. --sure 1 tells what each part of a picture takes.
+// --olc FILE draws nothing: it asks raised() of relief.wgsl for 4096 places round the eye of each scene (see check_relief.py).
 // --sastav 0 leaves out the composed stands of tools/karta/sastav.py.
 // --kok takes shaders/, src/ and generators/ from another checkout. --dunya takes single parts (woods, plants ...) from elsewhere.
 import { create, globals } from 'webgpu'
 import { readFileSync, openSync, readSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { deflateSync } from 'node:zlib'
+import { film, png } from './film.mjs'
 Object.assign(globalThis, globals)
 
 const HOME = join(dirname(fileURLToPath(import.meta.url)), '../../..')
 const args = process.argv.slice(2)
 const option = (name, or) => { const i = args.indexOf('--' + name); return i < 0 ? or : args.splice(i, 2)[1] }
-const ROOT = option('kok', HOME), WORLD = option('dunya', ''), BARE = option('sastav', '1') === '0', [W, H] = option('boy', '1280x720').split('x').map(Number)
+const ROOT = option('kok', HOME), WORLD = option('dunya', ''), BARE = option('sastav', '1') === '0', TIMED = option('sure', '0') === '1', RAW = option('ham', ''), PROBE = option('olc', ''), [W, H] = option('boy', '1280x720').split('x').map(Number)
 const OUT = args.shift() ?? 'work/rig', SCENES = JSON.parse(readFileSync(join(HOME, 'tools/qa/rig/scenes.json'), 'utf8'))
 const wanted = args.length ? args : Object.keys(SCENES)
 mkdirSync(OUT, { recursive: true })
@@ -114,7 +116,7 @@ const repeat = device.createSampler({ addressModeU: 'repeat', addressModeV: 'rep
 const edge = device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear' }), compare = device.createSampler({ minFilter: 'linear', magFilter: 'linear', compare: 'less-equal' })
 const roads = part('roads'), S = BU.STORAGE, roadCells = buffer(roads.db.cells[1], S, roads.read(roads.db.cells)), roadLine = buffer(roads.db.segments[1], S, roads.read(roads.db.segments)), holes = buffer(1024 * 16, S)
 const solar = buffer(812 * 4, BU.UNIFORM), frames = { main: buffer(1024, BU.UNIFORM), near: buffer(1024, BU.UNIFORM), district: buffer(1024, BU.UNIFORM) }
-const NEAR = 4096, depthTex = (w, h = w) => device.createTexture({ size: [w, h], format: 'depth32float', usage: TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING })
+const NEAR = 4096, depthTex = (w, h = w) => device.createTexture({ size: [w, h], format: 'depth32float', usage: TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING | TU.COPY_SRC })
 const nearMap = depthTex(NEAR), districtMap = depthTex(NEAR), noDepth = depthTex(1), prints = blank('rgba8unorm', 2), wake = blank('rgba16float')
 function group(frame, mode) {
   const e = [{ binding: 0, resource: { buffer: frame } }, { binding: 1, resource: repeat }, { binding: 2, resource: edge }]
@@ -214,7 +216,7 @@ for (const [id, caps] of [['main', wildWoods.match(/Main\s*\? glm::uvec4\((.*?)\
 // ---- what is strewn round the eye, with the numbers of Wild::Impl::strew
 const number = n => Number(wildWoods.match(new RegExp(n + ' = (\\d+)'))?.[1] ?? file('src/wild_parts.h').match(new RegExp(n + ' = (\\d+)'))[1])
 const nearBlades = number('nearBlades'), farBlades = number('farBlades'), strewCap = number('strewCap'), strewTotal = number('strewTotal'), HK = herbs.length
-const layers = [...wildWoods.matchAll(/d\.layers\[(\d)\] = \{\{(.*?)\}, \{(.*?)\}\};/g)].map(m => [m[2], m[3]].map(s => s.replace(/float\(herbId\("(\w+)"\)\)/g, (_, n) => { const i = herbNames.indexOf(n); if (i < 0) throw Error('no herb ' + n); return i }).replace(/split \? [\d.]+f : /, '').split(',').map(v => parseFloat(v))))
+const layers = [...wildWoods.matchAll(/d\.layers\[(\d+)\] = \{\{(.*?)\}, \{(.*?)\}\};/g)].map(m => [m[2], m[3]].map(s => s.replace(/float\(herbId\("(\w+)"\)\)/g, (_, n) => { const i = herbNames.indexOf(n); if (i < 0) throw Error('no herb ' + n); return i }).replace(/split \? [\d.]+f : /, '').split(',').map(v => parseFloat(v))))
 const herbKinds = buffer(HK * 64, S, new Float32Array(herbs.flat())), strewPlants = buffer(strewTotal * 16, S), strewCalls = buffer(3 * HK * 20 + 52, S | BU.INDIRECT), strewShown = buffer(3 * HK * strewCap * 8, S)
 const blades = buffer((nearBlades + farBlades + strewCap * 2) * 16, S), strewInfo = buffer(32 + 48 * strewSize, BU.UNIFORM), tally = buffer(16, S | BU.COPY_SRC)
 const bi = new Uint16Array(270), one = [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]; bi.forEach((_, i) => bi[i] = 7 * Math.floor(i / 15) + one[i % 15])
@@ -287,6 +289,7 @@ function select(id, mode, eye, planes, limit, ppr) {
 }
 // ---- light of Daylight::update, live, in summer unless the scene names another season
 const YEAR = { ilkbahar: [[1, 0, .1, 0], 1380, .95, .46], yaz: [[0, 0, 0, 0], 2600, .1, 1], sonbahar: [[0, 1, .16, .22], 1860, .3, .34], kis: [[0, .5, .97, .9], 480, 1.4, .04] }
+let solarData
 function light(s) {
   const h = s.hour, rain = s.rain ?? 0, arc = (h - 13) * Math.PI / 14, hgt = Math.cos(arc), dark = smooth(.16, -.14, hgt), day = smooth(.31, .83, hgt), year = YEAR[s.season ?? 'yaz']
   const fog = Math.max(.48 * rain, .52 * smooth(3.7, 6.1, h) * smooth(9.4, 6.3, h)), haze = Math.max(day, dark, smooth(.307, 0, hgt) * .72, fog), rise = .262 * Math.max(.014, hgt) / Math.cos(.4 * Math.PI)
@@ -296,33 +299,20 @@ function light(s) {
   hor = hor.map((v, i) => mix(v, [.51, .59, .64][i], fog)); if (rain) { zen = lerp(zen, [.095, .127, .169], rain); hor = lerp(hor, [.33, .395, .46], rain); amb = lerp(amb, [.31, .379, .465], rain); gnd = lerp(gnd, [.17, .19, .22], rain) }
   const f = new Float32Array(812), put = (at, ...v) => f.set(v.flat(), at); put(0, sun, h); put(4, suncol); put(8, zen, rain); put(12, hor); put(16, glow); put(20, amb); put(24, gnd); put(28, dark, haze, fog, 0); put(32, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1e5, 1e5, 1e5, 1)
   put(96, rain, s.wet ?? rain, 20, 0); put(100, 0, 0, 0, 1); put(784, 0, 0, -1e6, -1e6 + 1); put(788, year[0]); put(792, year[1], 24, 4000, 0); put(796, .76, .65, 20, 40); put(800, 1, 0, 0, 0); put(804, .8, .8, .8, .6, .8, .8, .8, .6)
-  q.writeBuffer(solar, 0, f); return { sun, year, dark, low: smooth(.5, .12, sun[1]) }
+  solarData = f; q.writeBuffer(solar, 0, f); return { sun, year, dark, low: smooth(.5, .12, sun[1]) }
 }
 
 // ---- targets and the film
 const target = (format, count = 1, usage = TU.TEXTURE_BINDING, w = W, h = H) => device.createTexture({ size: [w, h], format, sampleCount: count, usage: TU.RENDER_ATTACHMENT | usage })
-const ms = target('rgba16float', 4), msz = target('depth32float', 4), hdr = target('rgba16float'), aired = target('rgba16float'), shade = target('rgba16float', 1, TU.TEXTURE_BINDING, W >> 1, H >> 1), ldr = target('rgba8unorm', 1, TU.COPY_SRC), sink = { near: target('rgba8unorm', 1, 0, NEAR, NEAR) }
-const postJs = file('generators/post/post.js'), contactJs = file('generators/post/contact.js'), cut = (t, from) => t.slice(t.indexOf('`', t.indexOf(from)) + 1, t.indexOf('`', t.indexOf('`', t.indexOf(from)) + 1))
-const full = `@vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,0.,1.);}\n@group(0) @binding(0) var a:texture_2d<f32>; @group(0) @binding(1) var b:texture_2d<f32>; @group(0) @binding(2) var s:sampler; @group(0) @binding(3) var<uniform> u:vec4f;\n`
-const post = (code, format) => device.createRenderPipeline({ layout: 'auto', vertex: { module: code = device.createShaderModule({ code }), entryPoint: 'vs' }, fragment: { module: code, entryPoint: 'main', targets: [{ format }] } })
-const contactPipe = post(full + cut(contactJs, 'contact = wgslFn') + `@fragment fn main(@builtin(position) p:vec4f)->@location(0) vec4f{let x=textureSampleLevel(b,s,vec2f(0.),0.).x*0.; return contactVisibility(p.xy,vec2f(textureDimensions(a)),vec2f(${W >> 1}.,${H >> 1}.),u.xy,a)+x;}`, 'rgba16float')
-const mergePipe = post(full + cut(contactJs, 'resolveContact') + `@fragment fn main(@builtin(position) p:vec4f)->@location(0) vec4f{let c=textureLoad(a,vec2i(p.xy),0); let k=textureSampleLevel(a,s,vec2f(0.),0.).x*0.*u.x; return vec4f(c.rgb*contactAt(p.xy/vec2f(textureDimensions(a)),c.a,b,c.rgb)+k,c.a);}`, 'rgba16float')
-const filmPipe = post(full + cut(postJs, 'const finish = wgslFn') + `@fragment fn main(@builtin(position) p:vec4f)->@location(0) vec4f{return finish(p.xy,vec2f(textureDimensions(a)),a,b,s,u.x,0.,1.,vec4f(0.),0.,u.y);}`, 'rgba8unorm')
-const black = blank('rgba16float'), edgeS = device.createSampler({ minFilter: 'linear', magFilter: 'linear' }), pu = [0, 1, 2].map(() => buffer(16, BU.UNIFORM)), lensBuffer = buffer(48, BU.UNIFORM), lensGroup = device.createBindGroup({ layout: P.sky.it.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: lensBuffer } }] })
-const postGroup = (p, a, b, k) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: a.createView() }, { binding: 1, resource: b.createView() }, { binding: 2, resource: edgeS }, { binding: 3, resource: { buffer: pu[k] } }] })
-const pg = [postGroup(contactPipe, hdr, black, 0), postGroup(mergePipe, hdr, shade, 1), postGroup(filmPipe, aired, black, 2)]
-function png(rgba, w, h) {
-  const table = png.t ??= Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n }), raw = Buffer.alloc(h * (w * 3 + 1))
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) raw[y * (w * 3 + 1) + 1 + x * 3 + c] = rgba[(y * w + x) * 4 + c]
-  const chunk = (n, d) => { const b = Buffer.concat([Buffer.from(n), d]), o = Buffer.alloc(8 + b.length); o.writeUInt32BE(d.length); b.copy(o, 4); let c = ~0; for (const v of b) c = table[(c ^ v) & 255] ^ c >>> 8; o.writeUInt32BE(~c >>> 0, 4 + b.length); return o }
-  const head = Buffer.alloc(13); head.writeUInt32BE(w); head.writeUInt32BE(h, 4); head.set([8, 2, 0, 0, 0], 8); return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw, { level: 4 })), chunk('IEND', Buffer.alloc(0))])
-}
+const ms = target('rgba16float', 4), msz = target('depth32float', 4), hdr = target('rgba16float', 1, TU.TEXTURE_BINDING | TU.COPY_SRC), sink = { near: target('rgba8unorm', 1, 0, NEAR, NEAR) }
+const develop = film(device, file, W, H), lensBuffer = buffer(48, BU.UNIFORM), lensGroup = device.createBindGroup({ layout: P.sky.it.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: lensBuffer } }] })
 
 for (const name of wanted) {
   const s = SCENES[name]; if (!s) throw Error('no scene ' + name)
   let [ex, ey, ez, tx, ty, tz, fov] = s.lens
   // Heights below 50 m count from the ground where the scene says so.
   if (s.above) { ey += height(ex, ez); ty += height(tx, tz) }
+  if (PROBE) ey = height(ex, ez) + 1.5     // the ground beside a wheel, whatever the scene looks at
   const eye = [ex, ey, ez], f = unit(sub([tx, ty, tz], eye)), { sun, year, low, dark } = light(s), th = Math.tan(fov * Math.PI / 360), as = W / H, n = .12, z = 60000
   const proj = [1 / th / as, 0, 0, 0, 0, 1 / th, 0, 0, 0, 0, n / (z - n), -1, 0, 0, z * n / (z - n), 0], vp = mul(proj, view(eye, f)), ppr = Math.min(H / (fov * Math.PI / 180), 1750 * 60 / Math.max(20, fov))
   const shadow = (wide, c, near, farz, snap) => { const x = unit(cross([0, 1, 0], sun)), y = cross(sun, x), t = 2 * wide / NEAR, a = Math.round(dot(c, x) / t) * t, b = Math.round(dot(c, y) / t) * t, at = add(add(x.map(v => v * a), y, b), sun, dot(c, sun)); return mul(ortho(wide, wide, 1, farz), view(add(at, sun, near), sun.map(v => -v))) }
@@ -339,12 +329,19 @@ for (const name of wanted) {
   const info = new ArrayBuffer(32 + 48 * strewSize), u = new Uint32Array(info), fl = new Float32Array(info); u.set([nearBlades, farBlades, HK, strewCap]); fl.set([ppr, strewTotal, 0, 0], 4); let gs = 0
   layers.forEach(([a, b], k) => { const r = a[0] > 0 && a[1] > 0 ? Math.ceil(a[1] / a[0]) : 0, side = r ? Math.floor((2 * r + 8) / 8) : 0; fl.set([...a, ...b], 8 + 12 * k); u.set([gs, side, gs + side * side, r], 16 + 12 * k); gs += side * side }); q.writeBuffer(strewInfo, 0, info)
   const sc = []; let base = 0; for (let l = 0; l < 3; l++) for (let k = 0; k < HK; k++, base += strewCap) { const m = herbMeshes[k][l]; sc.push(m[1], 0, m[0], m[2], base) } sc.push(270, 0, 0, 0, 0, 60, 0, 0, nearBlades, 60, 0, 0, nearBlades + farBlades); q.writeBuffer(strewCalls, 0, new Uint32Array(sc)); q.writeBuffer(tally, 0, new Uint32Array(4))
+  if (PROBE) {
+    const n = 4096, out = buffer(n * 32, S | BU.COPY_SRC), back = device.createBuffer({ size: n * 32, usage: BU.COPY_DST | BU.MAP_READ }), at = new Float32Array(n * 4), e = device.createCommandEncoder()
+    for (let k = 0, x = .5, z = .5; k < n; k++) { x = (x + .7548776662) % 1; z = (z + .5698402909) % 1; at.set([ex + (x - .5) * 24, 0, ez + (z - .5) * 24, 0], k * 4) }
+    const code = device.createShaderModule({ code: ['sky', 'frame', 'light', 'road', 'relief'].map(f => file(f === 'sky' ? 'bin/data/wild/sky.wgsl' : `shaders/${f}.wgsl`)).join('\n') + '@group(1) @binding(0) var<storage,read> places:array<vec4f>; @group(1) @binding(1) var<storage,read_write> found:array<vec4f>; @compute @workgroup_size(64) fn probe(@builtin(global_invocation_id) i:vec3u){let p=places[i.x].xz; let y=landAt(p); found[i.x*2u]=vec4f(p.x,y,p.y,mireAt(p).x); found[i.x*2u+1u]=vec4f(raised(vec3f(p.x,y,p.y)),0.);}' })
+    const layout = own([[R, C], ['storage', C]]), c = e.beginComputePass(); c.setPipeline(device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [depthLayout, layout] }), compute: { module: code, entryPoint: 'probe' } })); c.setBindGroup(0, thin.main); c.setBindGroup(1, bind(layout, [buffer(at.byteLength, S, at), out])); c.dispatchWorkgroups(n / 64); c.end()
+    e.copyBufferToBuffer(out, 0, back, 0, n * 32); q.submit([e.finish()]); await back.mapAsync(GPUMapMode.READ); (globalThis.found ??= {})[name] = [...new Float32Array(back.getMappedRange().slice(0))]; writeFileSync(PROBE, JSON.stringify(globalThis.found)); say(name, n, 'places'); continue
+  }
   const right = unit(cross(f, [0, 1, 0])), up = cross(right, f); q.writeBuffer(lensBuffer, 0, new Float32Array([...right.map(v => v * th * as), 0, ...up.map(v => v * th), 0, ...f, 0]))
-  const under = s.under ?? 0, into = dot(f, sun), exposure = (s.light ?? 1) * mix(mix(.66, .94, smooth(-.8, .1, into)), .64, smooth(.15, .92, into)) * mix(1, 1.42 + .3 * low, under); q.writeBuffer(pu[0], 0, new Float32Array([th * as, th, 0, 0])); q.writeBuffer(pu[2], 0, new Float32Array([exposure, mix(.25, 1.1, under * .55), 0, 0]))
+  const under = s.under ?? 0, into = dot(f, sun), exposure = (s.light ?? 1) * mix(mix(.66, .94, smooth(-.8, .1, into)), .64, smooth(.15, .92, into)) * mix(1, 1.42 + .3 * low, under), fill = mix(.25, 1.1, under * .55)
 
-  const enc = device.createCommandEncoder(); let cp = enc.beginComputePass(); cp.setPipeline(cullPipe)
+  let enc = device.createCommandEncoder(); const lap = async what => { if (!TIMED) return; q.submit([enc.finish()]); await q.onSubmittedWorkDone(); say('  ' + what); enc = device.createCommandEncoder() }; say('  ready'); let cp = enc.beginComputePass(); cp.setPipeline(cullPipe)
   for (const id of ['main', 'near', 'district']) { cp.setBindGroup(0, thin[id]); cp.setBindGroup(1, wood[id].cull); if (wood[id].count) cp.dispatchWorkgroups(wood[id].count) }
-  cp.setBindGroup(0, thin.main); cp.setBindGroup(1, strewGroup); cp.setPipeline(strewPipe); cp.dispatchWorkgroups(gs); cp.setPipeline(closePipe); cp.dispatchWorkgroups(1); cp.end()
+  cp.setBindGroup(0, thin.main); cp.setBindGroup(1, strewGroup); cp.setPipeline(strewPipe); cp.dispatchWorkgroups(gs); cp.setPipeline(closePipe); cp.dispatchWorkgroups(1); cp.end(); await lap('cull')
   const draw = (pass, id) => {
     const main = id === 'main'; pass.setPipeline(main ? P.ground.it : P.groundDepth.it); pass.setBindGroup(0, groups[id]); if (main) pass.setBindGroup(1, bankGroup)
     pass.setVertexBuffer(0, patchBuffer); pass.setIndexBuffer(grid, 'uint32'); runs[id].forEach(([first, n], k) => n && pass.drawIndexed(k ? idx.length / 4 : idx.length, n, k ? (k - 1) * idx.length / 4 : 0, 0, first))
@@ -354,15 +351,17 @@ for (const name of wanted) {
     pass.setPipeline(main ? P.site.it : P.siteDepth.it); pass.setBindGroup(0, main ? groups.main : thin[id]); if (main) pass.setBindGroup(1, siteGroup); pass.setVertexBuffer(0, siteV); pass.setVertexBuffer(1, siteF); pass.setIndexBuffer(siteI, 'uint16')
     sites.db.chunks.forEach((c, i) => { if (Math.hypot(...sub(c.centre, eye)) - c.radius < (c.reach ?? 12000) * ppr / 1400 && !planes[id].some(p => dot(p.slice(0, 3), c.centre) + p[3] < -c.radius)) pass.drawIndexed(c.count, 1, c.first, c.base ?? 0, i) })
   }
-  for (const [id, map] of [['near', nearMap], ['district', districtMap]]) { const p = enc.beginRenderPass({ colorAttachments: [{ view: sink.near.createView(), loadOp: 'clear', storeOp: 'discard' }], depthStencilAttachment: { view: map.createView(), depthLoadOp: 'clear', depthStoreOp: 'store', depthClearValue: 1 } }); draw(p, id); p.end() }
+  for (const [id, map] of [['near', nearMap], ['district', districtMap]]) { const p = enc.beginRenderPass({ colorAttachments: [{ view: sink.near.createView(), loadOp: 'clear', storeOp: 'discard' }], depthStencilAttachment: { view: map.createView(), depthLoadOp: 'clear', depthStoreOp: 'store', depthClearValue: 1 } }); draw(p, id); p.end(); await lap('shadow ' + id) }
   const pass = enc.beginRenderPass({ colorAttachments: [{ view: ms.createView(), resolveTarget: hdr.createView(), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 1] }], depthStencilAttachment: { view: msz.createView(), depthLoadOp: 'clear', depthStoreOp: 'discard', depthClearValue: 0 } })
   draw(pass, 'main'); pass.setPipeline(P.tree.it); pass.setBindGroup(0, groups.main); pass.setBindGroup(1, herbGroup); pass.setVertexBuffer(0, vertexBuffer); pass.setIndexBuffer(indexBuffer, 'uint32'); for (let k = 0; k < 3 * HK; k++) if (sc[k * 5]) pass.drawIndexedIndirect(strewCalls, k * 20)
   pass.setPipeline(P.grassNear.it); pass.setBindGroup(1, bladeGroup); pass.setIndexBuffer(bladeIndex, 'uint16'); pass.drawIndexedIndirect(strewCalls, 3 * HK * 20); pass.setPipeline(P.grassFar.it); pass.drawIndirect(strewCalls, 3 * HK * 20 + 20); pass.setPipeline(P.grit.it); pass.drawIndirect(strewCalls, 3 * HK * 20 + 36)
-  pass.setPipeline(P.sky.it); pass.setBindGroup(1, lensGroup); pass.draw(3); pass.end()
-  ;[[contactPipe, shade, 0], [mergePipe, aired, 1], [filmPipe, ldr, 2]].forEach(([p, to, k]) => { const r = enc.beginRenderPass({ colorAttachments: [{ view: to.createView(), loadOp: 'clear', storeOp: 'store' }] }); r.setPipeline(p); r.setBindGroup(0, pg[k]); r.draw(3); r.end() })
-  const row = Math.ceil(W * 4 / 256) * 256, back = device.createBuffer({ size: row * H + 16, usage: BU.COPY_DST | BU.MAP_READ }); enc.copyTextureToBuffer({ texture: ldr }, { buffer: back, bytesPerRow: row }, [W, H]); enc.copyBufferToBuffer(tally, 0, back, row * H, 16)
-  q.submit([enc.finish()]); await back.mapAsync(GPUMapMode.READ)
-  const bytes = new Uint8Array(back.getMappedRange()), px = Buffer.alloc(W * H * 4); for (let y = 0; y < H; y++) px.set(bytes.subarray(y * row, y * row + W * 4), y * W * 4)
-  writeFileSync(join(OUT, name + '.png'), png(px, W, H)); say(name, 'blades', ...new Uint32Array(bytes.slice(row * H, row * H + 16).buffer)); back.destroy()
+  pass.setPipeline(P.sky.it); pass.setBindGroup(1, lensGroup); pass.draw(3); pass.end(); await lap('picture')
+  const back = device.createBuffer({ size: 16, usage: BU.COPY_DST | BU.MAP_READ }); enc.copyBufferToBuffer(tally, 0, back, 0, 16); q.submit([enc.finish()])
+  const look = { lens: [th * as, th], exposure, fill, cam: eye, fwd: f, right, up, cmat: wide }
+  if (RAW) {
+    mkdirSync(RAW, { recursive: true }); const keep = async (texture, w, h, unit, to) => { const row = w * unit, b = device.createBuffer({ size: row * h, usage: BU.COPY_DST | BU.MAP_READ }), e = device.createCommandEncoder(); e.copyTextureToBuffer({ texture }, { buffer: b, bytesPerRow: row }, [w, h]); q.submit([e.finish()]); await b.mapAsync(GPUMapMode.READ); writeFileSync(join(RAW, name + to), Buffer.from(b.getMappedRange())); b.destroy() }
+    await keep(hdr, W, H, 8, '.hdr'); await keep(districtMap, NEAR, NEAR, 4, '.sm'); writeFileSync(join(RAW, name + '.json'), JSON.stringify({ W, H, N: NEAR, ...look, solar: [...solarData] }))
+  }
+  writeFileSync(join(OUT, name + '.png'), png(await develop(hdr, { ...look, solar, district: districtMap }), W, H)); await back.mapAsync(GPUMapMode.READ); say(name, 'blades', ...new Uint32Array(back.getMappedRange().slice(0))); back.destroy()
 }
 device.destroy(); process.exit(0)

@@ -432,16 +432,18 @@ void Wild::Impl::strew(CommandEncoder& enc, double ppr, bool split) {
     d.lens = {float(ppr), float(strewTotal), 0.f, 0.f};
     // spacing, reach, first kind, kinds | rule, smallest, largest (for grass: where it is up), share kept far away
     d.layers[0] = {{.30f, split ? 38.f : 54.f, 0.f, 0.f}, {0.f, 1.f, 1.f, .75f}};
-    d.layers[1] = {{.62f, 132.f, 0.f, 0.f}, {1.f, 20.f, 31.f, .55f}};
+    d.layers[1] = {{.48f, 132.f, 0.f, 0.f}, {1.f, 20.f, 31.f, .55f}};
     d.layers[2] = {{.62f, 112.f, float(herbId("daisy")), 5.f}, {2.f, .6f, 1.35f, .32f}};
     d.layers[3] = {{1.05f, 150.f, float(herbId("nettle")), 5.f}, {3.f, .6f, 1.6f, .30f}};
     d.layers[4] = {{1.25f, 165.f, float(herbId("fern1")), 2.f}, {4.f, .7f, 1.8f, .4f}};
     d.layers[5] = {{.80f, 105.f, float(herbId("moss7")), 4.f}, {5.f, .32f, 1.9f, .30f}};
-    d.layers[6] = {{1.45f, 330.f, 0.f, 0.f}, {1.f, 88.f, 126.f, .45f}};
+    d.layers[6] = {{1.20f, 330.f, 0.f, 0.f}, {1.f, 88.f, 126.f, .45f}};
     d.layers[7] = {{.105f, 12.5f, 0.f, 0.f}, {6.f, 0.f, 0.f, 0.f}}; // GRIT in shaders/road.wgsl
     // Fines round the outcrops and dead wood under the crowns. Both follow the map of tools/karta/sastav.py.
     d.layers[8] = {{.40f, 44.f, float(herbId("moss7")), 4.f}, {5.f, .10f, .62f, .25f}};
     d.layers[9] = {{.92f, 62.f, float(herbId("log")), 1.f}, {7.f, .22f, 1.25f, .30f}};
+    // A second, closer sward round the eye. From the seat of a car the first fifteen metres decide whether a meadow is one.
+    d.layers[10] = {{.14f, split ? 11.f : 19.f, 0.f, 0.f}, {0.f, 1.f, 1.f, .16f}};
     // Keep spacing and seed locations identical. Fade the outer rings sooner
     // in split view.
     if (split) {

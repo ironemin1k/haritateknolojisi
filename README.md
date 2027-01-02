@@ -12,7 +12,7 @@ cd haritateknolojisi
 .\kur.cmd
 ```
 
-`kur.cmd` ayrı bir Python ortamı kurar, arazi önizlemesini üretir, [hazır dünya paketini](https://github.com/ironemin1k/haritateknolojisi/releases/tag/harita-v1) indirir, çevre gölgelendiricilerini hazırlar, kaya öbekleriyle orman altını kurar ve dokuz denetimi çalıştırır. İndirme kesilirse aynı komutu tekrar çalıştırın. Tamamlanmış parçalar yeniden kullanılacaktır.
+`kur.cmd` ayrı bir Python ortamı kurar, arazi önizlemesini üretir, [hazır dünya paketini](https://github.com/ironemin1k/haritateknolojisi/releases/tag/harita-v1) indirir, taranmış kaya ve zemin katmanlarını ekler, yol yarmalarını, kaya öbeklerini ve orman altını kurar, çevre gölgelendiricilerini hazırlar ve dokuz denetimi çalıştırır. İndirme kesilirse aynı komutu tekrar çalıştırın. Tamamlanmış parçalar yeniden kullanılacaktır.
 
 **Yola çıkmadan önce** paketi bir kez kurun. Ağaçların dal ve yaprak modellerini de değiştirecekseniz ek olarak `py -3.12 harita.py indir drvo` çalıştırın. Bu işlemlerden sonra önizleme ve testler çevrim dışı çalışır.
 
@@ -33,6 +33,7 @@ cd haritateknolojisi
 | Şehir, ev, avlu ve sanayi | [places.py](tools/karta/places.py), [gradovi.py](tools/karta/gradovi.py), [dom.py](tools/karta/dom.py), [dvorista.py](tools/karta/dvorista.py), [radovi.py](tools/karta/radovi.py) |
 | Ağaçlar, çalılar ve tarlalar | [drvo.py](tools/karta/drvo.py), [woods.py](tools/karta/woods.py), [brnistra.py](tools/karta/brnistra.py), [pastures.py](tools/karta/pastures.py) |
 | Kaya öbekleri, orman altı ve orman kenarları | [sastav.py](tools/karta/sastav.py) |
+| Taranmış kaya duvarları, karst zemini, asfalt, taç derinliği | [litice.py](tools/karta/litice.py), [usjek.py](tools/karta/usjek.py), [tlo.py](tools/karta/tlo.py), [krosnje.py](tools/karta/krosnje.py) |
 | Kayalıklar, zemin ve uzak dağlar | [bedding.py](tools/karta/bedding.py), [skyline.py](tools/karta/skyline.py), [relief.cpp](src/relief.cpp), [relief.wgsl](shaders/relief.wgsl) |
 | Deniz, tekneler ve hava | [wild_ocean.cpp](src/wild_ocean.cpp), [marina.py](tools/karta/marina.py), [adriatic.wgsl](shaders/adriatic.wgsl), [weather.cpp](src/weather.cpp), [sky.wgsl](bin/data/wild/sky.wgsl) |
 | Festival haritası ve harita ekranı | [atlas.py](tools/karta/atlas.py), [hud_map.cpp](src/hud_map.cpp) |
@@ -82,6 +83,25 @@ Yol raporunu orijinal paketle de üretebilirsiniz. İkinci parametrede henüz va
 
 Standart tarama, yol boyunca iki metrede bir beş enine konumda araziyi tasarım kotuyla karşılaştırır. 22 cm üstündeki ve 35 cm altındaki örnekleri sayar. Alçak örneklerden köprü yüzeyinin tasarım kotuna 20 cm'den yakın olduğu noktaları ayrıca gösterir. Sık tarama, tabliyeleri ve tünelleri dışarıda bırakarak 50 cm'de bir dokuz enine konum ölçer. Pozitif sapma, arazinin yol profilinden yüksek olduğunu gösterir. Kavşaklarda aynı zemini paylaşan farklı eğimler büyük sapmalara yol açabilir. Sürüş davranışını ana oyunda kontrol edin.
 
+## Taranmış kaya ve zemin
+
+Haritanın neden eski göründüğü, Electric Dreams ile karşılaştırması ve tahmini yükü [docs/teshis.md](docs/teshis.md) içindedir.
+
+```powershell
+& $py harita.py kaya
+& $py harita.py sastav
+```
+
+`kaya` komutu Poly Haven'dan beş CC0 tarama indirir (yaklaşık 270 MB, `inputs/litice`) ve dört adımda çalışır. `litice.py` iki kıyı uçurumundan altı duvar parçası çıkarır, `tlo.py` zemine iki karst yamacı, açılmış bir uçurum yüzeyi ve eski asfalt ekler, `krosnje.py` her yaprak demetinin kendi ağacından aldığı gölgeyi hesaplar. `plants` ve `scans` dosyalarının aslı `bin/data/wild/izvor` içinde kalır. Geri dönmek için oradan kopyalayın.
+
+`sastav` artık bütün yolların iki yanını ölçer, toprağın tutamayacağı kadar dik yerlere bu parçaları gömer ve üstlerine çalı, diplerine taş koyar. Denetim her parçanın yüzeyinin yola en az 1,3 m uzak olduğunu ve alt kenarının toprakta kaldığını kontrol eder. Hiçbir parça C++ tarafında yeniden oturtulmaz, çünkü adları `cliff` ve `face` ile başlar ve araba onların gerçek yüzeyine çarpar.
+
+Zeminin kabartısı üç yerde aynı hesapla durur: [relief.wgsl](shaders/relief.wgsl) çizer, [relief.cpp](src/relief.cpp) tekerleğe söyler, `sastav.py` bitkileri üstüne oturtur. Birini değiştirdiğinizde ötekileri de değiştirin. Ekran ile tekerlek arasındaki farkı ölçen denetim g++, glm ve nlohmann-json ister.
+
+```bash
+python tools/qa/rig/check_relief.py
+```
+
 ## Katmanlı doğa
 
 [sastav.py](tools/karta/sastav.py) açık araziyi büyükten küçüğe kurar. Bir kaya öbeği tek parça düşünülür. Tabaka yönünde bir omurga, yamaç aşağı düşmüş bloklar, dibinde moloz, rüzgâr almayan yanında çalılar ve çoğu zaman arkasında bir ağaç bulunur. Orman altında devrik gövdeler, taşlar ve genç ağaçlar, orman kenarında çayıra inen çalı kuşağı, açık karstta toprak tutmuş alçak çalı kümeleri vardır.
@@ -100,7 +120,7 @@ Komut hazır dünyaya yalnızca `sastav.bin` ve `sastav.json` ekler ve sonucu de
 | Moloz kırıntısı, dal parçaları, eğrelti ve otlar | 8. ve 9. katman, [scatter.wgsl](shaders/scatter.wgsl) ve [wild_woods.cpp](src/wild_woods.cpp) |
 | İki katlı çim | [grass.wgsl](shaders/grass.wgsl) |
 
-**Ana projeye aktarım** için `shaders` klasörünü, `sky.wgsl` ile `generators/sky/lib.js` dosyalarını ve `src` içindeki `wild_parts.h`, `wild_woods.cpp`, `wild_land.cpp`, `wild_survey.cpp` dosyalarını **birlikte** taşıyın. Gölgelendiriciler 19 numaralı yeni doku bağlantısını bekler ve eski C++ koduyla çalışmaz.
+**Ana projeye aktarım** için `shaders` klasörünü, `generators/post` klasörünü, `sky.wgsl` ile `generators/sky/lib.js` dosyalarını ve `src` içindeki `wild_parts.h`, `wild_woods.cpp`, `wild_land.cpp`, `wild_survey.cpp`, `relief.cpp` dosyalarını **birlikte** taşıyın. `bin/data/wild` içinden `plants`, `scans` ve `sastav` çiftlerini de alın. Gölgelendiriciler 19 numaralı doku bağlantısını, yirmi katmanlı zemini ve on birinci serpinti katmanını bekler, eski C++ koduyla veya eski paketlerle çalışmaz.
 
 ### Oyunsuz görüntü
 
@@ -111,6 +131,9 @@ npm install --prefix tools/qa/rig
 node tools/qa/rig/render.mjs work/rig yamac yol
 # Başka bir sürümün gölgelendiricileriyle aynı kare
 node tools/qa/rig/render.mjs work/rig-eski --kok ..\eski-surum yamac yol
+# Ham ışığı sakla, film eğrisini değiştirdikten sonra saniyeler içinde yeniden banyo et
+node tools/qa/rig/render.mjs work/rig --ham work/ham yol
+node tools/qa/rig/film.mjs work/rig work/ham yol
 # C++ kaynaklarındaki bütün WGSL birleşimlerini derle
 node tools/qa/rig/compile.mjs
 ```

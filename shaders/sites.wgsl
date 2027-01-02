@@ -394,6 +394,7 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
   let footprint=max(length(dx),length(dy));
   let alpha=clamp(rough*rough+.084*smoothstep(.015,.38,footprint),.065,1.);
   let diffuse=c*shade*(1.-metalness)*(1.-.17*foot);
+  settle(v.wp,mountainSun(v.wp)*weatherLight(v.wp));
   var o=diffuse*(solar.suncol.xyz*lit*.92+skyLight(n,open)+localLight(v.wp,n));
   o+=solar.suncol.xyz*visible*sunFacet(n,V,H,alpha,f0);
   let r=reflect(-V,n);

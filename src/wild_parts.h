@@ -361,7 +361,7 @@ struct Wild::Impl {
     struct StrewData {
         glm::uvec4 caps;
         glm::vec4 lens;
-        StrewLayer layers[10];
+        StrewLayer layers[11];
     };
     static constexpr uint32_t nearBlades = 90000, farBlades = 200000, strewCap = 9000, strewTotal = 160000;
     vector<Kind> herbKinds;

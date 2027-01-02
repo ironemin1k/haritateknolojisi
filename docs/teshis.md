@@ -1,0 +1,45 @@
+# Harita neden 2010 oyunu gibi duruyordu?
+
+Altı sabit kare (`tools/qa/rig/scenes.json` içindeki yol, koru, sahil, yamac, orman, tas) tek tek incelendi ve Epic'in Electric Dreams örneğinin kurulumuyla karşılaştırıldı. Nedenler, resmi ne kadar yaşlandırdıklarına göre sıralıdır.
+
+| | Resmi eskiten | Electric Dreams ne yapıyor? | Haritada ne vardı? | Bu dalda ne oldu? |
+|---|---|---|---|---|
+| 1 | **Yamaçların biçimi** | Hendek ve uçurumlar, gerçek kayadan taranmış parçaların bir eğri boyunca üst üste bindirilmesiyle kuruluyor | Yol kenarı, iki metrelik yükseklik ağının yuvarlak tümseğiydi. Kaya yalnızca üstüne boyanmıştı | Yolların iki yanı ölçülüyor, dik yerlere taranmış uçurum parçaları gömülüyor: 56 bin parça, altı model ([usjek.py](../tools/karta/usjek.py), [litice.py](../tools/karta/litice.py)) |
+| 2 | **Zemin malzemesi** | Taranmış yüzeyler, yüksekliğe göre birbirine karışıyor | Kireçtaşı neredeyse beyazdı. Kaya, toprak ve ot sınırları gürültü desenine benziyordu | Kaya artık iki gerçek karst yamacının kendi çizgisi boyunca çıkıyor ve gerçekten kabarıyor ([tlo.py](../tools/karta/tlo.py), `bonesAt`) |
+| 3 | **Bitkiler** | Yoğun, çok katlı, içi karanlık taçlar | Taçlarda derinlik yoktu, yakın çalılar kara lekeydi, çim seyrek çubuklardı | Her yaprak demetinin kendi ağacından aldığı gölge hesaplandı ([krosnje.py](../tools/karta/krosnje.py)), çalı ağları uzun süre korunuyor, yol kenarına üçüncü bir çim katı geldi |
+| 4 | **Işık** | Lumen ile yansıyan ışık | Gölge düz griydi, yerden ve kayadan dönen ışık yoktu, film eğrisi siyahları kaldırıyordu | Her yüzey, durduğu zeminin güneşte yansıttığı rengi alıyor (`settle`, `skyLight`), temas gölgesi 130 metreye kadar uzandı, yeni film eğrisi |
+| 5 | **Asfalt** | (örnekte yol yok) | Hesaplanmış düz gri | Taranmış eski asfaltın taneleri, çatlakları ve kabartısı |
+| 6 | **Uzaklık ve gökyüzü** | Sis kartları ve katman katman uzaklık | Aşırı doygun mavi | Gökyüzü mavisi yumuşatıldı. Uzaklık katmanları henüz ele alınmadı |
+
+Resim aracının kendi eksikleri oyunun suçu değildir: araçta deniz yüzeyi, kayıtlı bulut kubbesi, arabalar ve insanlar yoktur.
+
+## Hâlâ zayıf olanlar
+
+- **Yapraklar hesaplanmış.** Ağaç dokuları fotoğraf değil. Yakından bakınca en çok bu belli oluyor. Poly Haven'da Akdeniz türlerinin CC0 taramaları çok az.
+- **Nanite yok.** Bir kaya parçası 12 bin üçgen. Burnunuzu dayadığınızda Electric Dreams'teki ayrıntıyı vermez.
+- **Işık gerçek zamanlı ışın izleme değil.** Yansıyan ışık, zeminin ortalama renginden geliyor. Duvardan duvara renk geçişi yalnızca ekrandaki kısa mesafede var.
+- **Uzak ağaçlar resim.** 50 pikselin altındaki ağaçlar eski fotoğraf yöntemiyle çiziliyor ve biraz bulanık.
+- **Çayırın uzağı** hâlâ düz bir renge dönüyor.
+
+## Tahmini yük
+
+Buradan oyun derlenemedi ve kare hızı ölçülemedi. Aşağıdakiler 1440p'de RTX 5060 Ti için hesaba dayalı tahmindir.
+
+| Eklenen | Tahmin |
+|---|---|
+| Kaya duvarları, gölgeleriyle | 0,3 – 0,6 ms |
+| Karst zemini ve kabartısı | 0,3 – 0,5 ms |
+| Yakın çim katı, sıklaşan uzak çim | 0,4 – 0,8 ms |
+| Çalı ve ağaç ağlarının daha uzun kalması | 0,3 – 0,7 ms |
+| Yansıyan ışık, temas gölgesi, asfalt | 0,2 – 0,4 ms |
+| **Toplam** | **1,5 – 3 ms** |
+| Ekran kartı belleği | yaklaşık 115 MB |
+
+Ağır gelirse sırayla şunları kısın: `wild_woods.cpp` içindeki `d.layers[10]` menzili (19 m), `cull.wgsl` içindeki `small` çarpanları, `usjek.py` içindeki yamaç aralığı (19 m).
+
+## Kaynak ve lisans
+
+Electric Dreams'ten yalnızca yöntem alındı, hiçbir dosyası kullanılmadı. Kaya, zemin ve asfalt taramaları Poly Haven'dan ve CC0 ([bildirim](../licenses/Poly-Haven-Litice.txt)).
+
+- [Electric Dreams Environment](https://dev.epicgames.com/documentation/en-us/unreal-engine/electric-dreams-environment-in-unreal-engine)
+- [Procedural Content Generation in Electric Dreams](https://dev.epicgames.com/documentation/en-us/unreal-engine/procedural-content-generation-in-electric-dreams)

@@ -72,7 +72,10 @@ fn put(kind:u32,lod:u32,id:u32,fade:u32) {
     // Preserve the centre and the visual weight of each transition. Don't
     // submit a second mesh for a nearly invisible fraction of the samples.
     let full=clamp((s-cull.lens.y*select(.98,.79,kind.info.y<.5))/(cull.lens.y*.47),0.,1.);
-    let halfWay=clamp((s-cull.lens.z*.99)/(cull.lens.z*.43),0.,1.);
+    // Three photographs laid over each other blur a bush that stands by the road. Its mesh has a few hundred triangles: keep it.
+    // A tree has some two thousand, so it changes a little later than before, where its photograph is sharp.
+    let small=select(select(1.,.42,kind.info.y<1.5),.70,kind.info.y<.5);
+    let halfWay=clamp((s-cull.lens.z*.99*small)/(cull.lens.z*.43*small),0.,1.);
     let near=clamp((full-.12)/.76,0.,1.);
     // A photograph facing the camera cannot represent a felled tree.
     let mid=select(clamp((halfWay-.13)/.74,0.,1.),1.,felled||pressed);

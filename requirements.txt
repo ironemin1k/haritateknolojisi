@@ -7,3 +7,4 @@ scikit-image==0.25.2
 numba==0.62.1
 moderngl==5.13.0
 texture2ddecoder==1.0.6
+fast-simplification==0.2.0
