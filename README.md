@@ -34,7 +34,7 @@ cd haritateknolojisi
 | Ağaçlar, çalılar ve tarlalar | [drvo.py](tools/karta/drvo.py), [woods.py](tools/karta/woods.py), [brnistra.py](tools/karta/brnistra.py), [pastures.py](tools/karta/pastures.py) |
 | Kaya öbekleri, orman altı ve orman kenarları | [sastav.py](tools/karta/sastav.py) |
 | Taranmış kaya duvarları, karst zemini, asfalt | [litice.py](tools/karta/litice.py), [usjek.py](tools/karta/usjek.py), [tlo.py](tools/karta/tlo.py) |
-| Fotoğraf yapraklar, taç derinliği, uzak ağaçlar | [lisce.py](tools/karta/lisce.py), [krosnje.py](tools/karta/krosnje.py), [daleke.py](tools/karta/daleke.py) |
+| Taranmış ağaçlar ve otlar, fotoğraf yapraklar, uzak ağaçlar | [stabla.py](tools/karta/stabla.py), [trave.py](tools/karta/trave.py), [lisce.py](tools/karta/lisce.py), [krosnje.py](tools/karta/krosnje.py), [daleke.py](tools/karta/daleke.py) |
 | Kayalıklar, zemin ve uzak dağlar | [bedding.py](tools/karta/bedding.py), [skyline.py](tools/karta/skyline.py), [relief.cpp](src/relief.cpp), [relief.wgsl](shaders/relief.wgsl) |
 | Deniz, tekneler ve hava | [wild_ocean.cpp](src/wild_ocean.cpp), [marina.py](tools/karta/marina.py), [adriatic.wgsl](shaders/adriatic.wgsl), [weather.cpp](src/weather.cpp), [sky.wgsl](bin/data/wild/sky.wgsl) |
 | Festival haritası ve harita ekranı | [atlas.py](tools/karta/atlas.py), [hud_map.cpp](src/hud_map.cpp) |
@@ -93,9 +93,19 @@ Haritanın neden eski göründüğü, Electric Dreams ile karşılaştırması v
 & $py harita.py sastav
 ```
 
-`kaya` komutu Poly Haven'dan CC0 taramalar indirir (kaya ve zemin yaklaşık 270 MB, yapraklar 39 MB) ve beş adımda çalışır. Yapraklar dört çekirdekte beş dakika kadar sürer. `litice.py` iki kıyı uçurumundan altı duvar parçası çıkarır, `tlo.py` zemine iki karst yamacı, açılmış bir uçurum yüzeyi ve eski asfalt ekler. `lisce.py` dokuz bitki taramasından yaprakları tek tek keser, damarları, lekeleri ve böcek yenikleriyle dallara yeniden dizer. `krosnje.py` her yaprak demetinin kendi ağacından aldığı gölgeyi hesaplar, `daleke.py` uzak ağaçların resimlerini yeni yapraklarla altmış dört yönden yeniden çeker.
+`kaya` komutu Poly Haven'dan yaklaşık 2,5 GB CC0 tarama indirir (kaya ve zemin 270 MB, yapraklar 39 MB, ağaçlar ve otlar 2,2 GB) ve yedi adımda çalışır. Dört çekirdekte yirmi dakika kadar sürer, 8 GB boş bellek ister. Dosyalar bir kez iner, sonraki çalıştırmalar onları kullanır.
 
-Akdeniz türlerinin hepsinin ücretsiz taraması yoktur. Hangi ağacın hangi taramadan yaprak aldığı `lisce.py` içindeki `SPECIES` tablosundadır. Tüylü meşenin lobları daha geniş bir yaprağın fotoğrafına kesilmiştir. `plants` ve `scans` dosyalarının aslı `bin/data/wild/izvor` içinde kalır. Geri dönmek için oradan kopyalayın.
+| Adım | İş |
+|---|---|
+| `litice.py` | İki kıyı uçurumundan altı duvar parçası |
+| `tlo.py` | Zemine iki karst yamacı, açılmış bir uçurum yüzeyi ve eski asfalt |
+| `lisce.py` | Dokuz taramadan yaprakları tek tek keser, damarları ve lekeleriyle dallara dizer |
+| `krosnje.py` | Her yaprak demetinin kendi ağacından aldığı gölge |
+| `stabla.py` | Sekiz ağaç taramasından otuz kadar ağaç ve çalı: gerçek gövde ve dallar, üç ayrıntı düzeyi, taranmış kabuk |
+| `trave.py` | On taramadan başaklı otlar, eğrelti, ısırgan, labada ve altı kır çiçeği (papatya, gelincik, smilje, ada çayı, karahindiba, düğün çiçeği) |
+| `daleke.py` | Uzak ağaçların resimlerini altmış dört yönden yeniden çeker |
+
+Akdeniz türlerinin hepsinin ücretsiz taraması yoktur. Hangi ağacın hangi taramadan gövde aldığı `stabla.py` içindeki `LAYERS`, hangisinden yaprak aldığı `lisce.py` içindeki `SPECIES` tablosundadır. Bir ağacın boyunu, enini, yaprak sıklığını veya tonunu değiştirmek için `LAYERS` satırını değiştirip `stabla.py` ve `daleke.py` adımlarını yeniden çalıştırmak yeter. Tüylü meşenin lobları daha geniş bir yaprağın fotoğrafına kesilmiştir. `plants` ve `scans` dosyalarının aslı `bin/data/wild/izvor` içinde kalır. Geri dönmek için oradan kopyalayın.
 
 `sastav` artık bütün yolların iki yanını ölçer, toprağın tutamayacağı kadar dik yerlere bu parçaları gömer ve üstlerine çalı, diplerine taş koyar. Denetim her parçanın yüzeyinin yola en az 1,3 m uzak olduğunu ve alt kenarının toprakta kaldığını kontrol eder. Hiçbir parça C++ tarafında yeniden oturtulmaz, çünkü adları `cliff` ve `face` ile başlar ve araba onların gerçek yüzeyine çarpar.
 

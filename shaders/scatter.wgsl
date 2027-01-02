@@ -180,7 +180,8 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
       let highGround=raised(s.p);
       root.p=mix(s.p,highGround-vec3f(0.,printAt(s.p.xz,1.).x,0.),smoothstep(9.,16.,s.dist));
     }
-    let tall=select(high,1.,crop==1||crop==6||crop==5)*grown*(1.-.35*shelf);
+    // The blades are the undergrowth of the scanned tufts (tools/karta/trave.py), which stand out of them.
+    let tall=select(high*.66,1.,crop==1||crop==6||crop==5)*grown*(1.-.35*shelf);
     let green=select(u32(lush*2030.),special,special>0u);
     // Ten height bits, ten seed bits and eleven colour bits. The spare
     // high bit records the source grid, not the moving camera's radius.
@@ -198,8 +199,12 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
     if(crop==1){chance=.30*smoothstep(.50,.66,s.n2.y)+.02; kind+=1u;}            // poppies among the wheat
     else{kind+=u32(clamp(floor((s.n1.y*2.2-.75+pick*.42)*L.a.w),0.,L.a.w-1.));}
   }else if(rule==3){ // taller tufts and weeds
-    chance=max(turf(s)*(.18+.8*smoothstep(.5,.7,s.n2.x))*smoothstep(1650.,1300.,s.p.y),.86*under*smoothstep(.30,.55,patchy.w));
-    kind+=u32(floor(pick*L.a.w));
+    let sod_=turf(s);
+    // Tufts stand thick where the soil is deep, and singly in every pocket of earth: along a road and between the stones they are most of what one sees.
+    chance=max(max(sod_*(.50+.48*smoothstep(.42,.66,s.n2.x)),loose*mix(.16,.62,smoothstep(.40,.62,patchy.y*.6+patchy.w*.4)))*smoothstep(1650.,1300.,s.p.y),.86*under*smoothstep(.30,.55,patchy.w));
+    // Nettles and docks are guests. The grasses stand in companies, one of them at home here and another there.
+    let guest=fract(r.y*31.7)<.13; let clan=fract(pick*.46+s.n2.y*1.9+s.n1.z*.7);
+    kind+=u32(select(2.+floor(clan*(L.a.w-2.)),floor(pick*2.),guest));
   }else if(rule==4){ // ferns under the trees
     let colony=smoothstep(.34,.58,s.n2.y*.52+s.n2.x*.48);
     chance=max(.87*shelf*colony,.6*smoothstep(.25,.6,wood)*smoothstep(.42,.62,s.n2.y)*smoothstep(1.05,.7,s.slope)*(1.-smoothstep(.4,.6,s.road))*smoothstep(1180.,900.,s.p.y)*mix(.16,1.,smoothstep(420.,640.,s.p.y))*(1.-s.eco2.x)*(1.-.85*frame.season.w));
@@ -253,7 +258,7 @@ fn show(lod:u32,kind:u32,id:u32,fade:u32) {
   let root=foot-vec3f(0.,.03*size,0.);
   if(rule!=5){canopy=skyOver(root);}
   plants[id]=Plant(root,kind|(u32(r.x*255.)<<6u)|(u32(scale*255.)<<14u)|(u32(r.y*1023.)<<22u));
-  let first=clamp((px-46.)/34.,0.,1.); let second=clamp((px-18.)/14.,0.,1.);
+  let first=clamp((px-30.)/22.,0.,1.); let second=clamp((px-11.)/8.,0.,1.);
   if(first>0.){show(0u,kind,id,select(255u,u32(first*255.),first<1.));}
   if(first<1.&&second>0.){show(1u,kind,id,select(select(255u,u32(second*255.),second<1.),256u+u32(first*255.),first>0.));}
   if(second<1.){show(2u,kind,id,select(255u,256u+u32(second*255.),second>0.));}

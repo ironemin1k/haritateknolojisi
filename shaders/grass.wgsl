@@ -108,7 +108,7 @@ fn blade(i:u32,vertex:u32,number:u32,segments:u32,spread:f32,wide:f32) -> V {
   }
   let grey=dot(c,vec3f(.3,.59,.11));
   c=sodTint(c,vec3f(sod_.xy,.5));
-  c=sward(mix(vec3f(grey)*vec3f(1.05,1.,.82),c,.70)*mix(vec3f(.80,.96,.78),vec3f(1.10,1.02,.90),stalk),ground);
+  c=sward(mix(vec3f(grey)*vec3f(1.05,1.,.82),c,.62)*mix(vec3f(.70,.80,.68),vec3f(1.16,1.00,.80),stalk),ground);
   let bladeTone=mix(vec3f(.84,1.,.84),vec3f(1.10,1.02,.95),h1(seat+7.4))*(.78+.44*h1(seat+3.9));
   v.c=c*mix(vec3f(1.),bladeTone,fine)*(.82+.36*h1(f+13.))*mix(.80-.22*fine,1.10+.14*fine,t);
   v.c*=1.+side*fine*.09;
@@ -116,7 +116,9 @@ fn blade(i:u32,vertex:u32,number:u32,segments:u32,spread:f32,wide:f32) -> V {
 }
 @vertex fn vsNear(@builtin(instance_index) i:u32,@builtin(vertex_index) v:u32) -> V {return blade(i,v,18u,3u,.20,.0040);}
 @vertex fn vsFar(@builtin(instance_index) i:u32,@builtin(vertex_index) v:u32) -> V {return blade(i,v,20u,1u,.52,.019);}
-@fragment fn fs(v:V) -> @location(0) vec4f {
+@fragment fn fs(u:V) -> @location(0) vec4f {
+  // A blade is thinner than a pixel. Its samples ask beyond its edge, where height and colour run out of their range: black dots in the meadow.
+  var v=u; v.up=clamp(u.up,0.,1.); v.c=max(u.c,vec3f(.002));
   home=v.home;
   let L=solar.sun.xyz; let V_=normalize(frame.eye.xyz-v.wp);
   let n=normalize(v.n);

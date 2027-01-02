@@ -133,7 +133,8 @@ fn rockTone(wp:vec3f,dolomite:f32) -> vec3f {
   let b=textureSampleLevel(noiseMap,smp,wp.xz/247.,0.).x-.5;
   return rockToneAt(wp,dolomite,a,b);
 }
-fn finish(colour:vec3f,wp:vec3f) -> vec4f {
+fn finish(raw:vec3f,wp:vec3f) -> vec4f {
+  let colour=max(raw,vec3f(0.));
   let d=distance(frame.eye.xyz,wp);
   // Under the vault there is no haze between the lamps, only a little dust.
   return vec4f(mix(aerial(colour,frame.eye.xyz,wp),colour,cave),2.+log(max(d,1.)));

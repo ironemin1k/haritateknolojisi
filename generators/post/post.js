@@ -265,7 +265,7 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
     textureSampleLevel(src, s, uv - off, 0.0).r,
     textureSampleLevel(src, s, uv, 0.0).g,
     textureSampleLevel(src, s, uv + off, 0.0).b);
-  // unsharp mask, like a drone camera's own processing
+  // a trace of the unsharp mask of a camera: enough for the softness of the merged samples, or every leaf and every pebble gets a rim
   let t = 1.0 / res;
   let blur = (textureSampleLevel(src, s, uv + vec2f(t.x, 0.0), 0.0).rgb + textureSampleLevel(src, s, uv - vec2f(t.x, 0.0), 0.0).rgb
             + textureSampleLevel(src, s, uv + vec2f(0.0, t.y), 0.0).rgb + textureSampleLevel(src, s, uv - vec2f(0.0, t.y), 0.0).rgb) * 0.25;
@@ -279,7 +279,7 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   let lo = min(m0, min(min(nw, ne), min(sw, se)));
   let hi = max(m0, max(max(nw, ne), max(sw, se)));
   let edge = smoothstep(0.1, 0.22, hi - lo);
-  col = max(col + clamp(col - blur, vec3f(-0.2), vec3f(0.2)) * 0.3 * (1.0 - edge), vec3f(0.0));
+  col = max(col + clamp(col - blur, vec3f(-0.2), vec3f(0.2)) * 0.12 * (1.0 - edge), vec3f(0.0));
   if (edge > 0.0) {
     var dir = vec2f(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se));
     dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((nw + ne + sw + se) * 0.03, 0.008)), vec2f(-6.0), vec2f(6.0)) * t;
@@ -294,7 +294,8 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
     col = mix(col, sum / wsum, edge);
   }
   let glow = textureSampleLevel(bloom, s, uv, 0.0).rgb;
-  col += glow * 0.03;
+  // light scattered in the lens lies over the whole picture: no shade in front of a bright sky is ever black
+  col = mix(col, glow, 0.03);
   col *= exposure * (1.0 - r2 * 0.3);
   // the eye opens a little for the deep shade, and only there: what merely lies in shadow keeps its weight
   let dim = dot(col, vec3f(0.2126, 0.7152, 0.0722));
@@ -314,8 +315,13 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   // Keep chroma through mid-tones. Softly compress it as individual
   // channels approach the sensor shoulder instead of clipping to yellow.
   col = mix(vec3f(l), col, 1.0-.22*smoothstep(.61,.98,l));
+  // Foliage in sunlight leans to olive on film, and never glows: part of its green goes over to the red.
+  let leafy = max(0.0, col.g - max(col.r, col.b));
+  col += leafy * vec3f(0.24, -0.07, 0.07);
   col *= mix(vec3f(0.965, 0.998, 1.04), vec3f(1.022, 1.0, 0.968), smoothstep(0.04, 0.5, l));
   col = clamp(col, vec3f(0.0), vec3f(1.0));
+  // the deepest black of a print still sends back a little light
+  col = col * 0.998 + vec3f(0.0014, 0.0015, 0.0017);
   var srgb = select(1.055 * pow(col, vec3f(1.0 / 2.4)) - 0.055, col * 12.92, col <= vec3f(0.0031308));
   // sensor grain, which also hides banding in the sky
   let n = fract(sin(dot(p + vec2f(fract(time * 7.31) * 311.0, fract(time * 3.17) * 173.0), vec2f(12.9898, 78.233))) * 43758.5453);
@@ -328,7 +334,7 @@ fn seen(c: vec3f, exposure: f32) -> f32 {
 }
 // After Uchimura, "HDR theory and practice": toe, straight line and shoulder that meet without a kink.
 fn curve(x: vec3f) -> vec3f {
-  let P = 1.0; let a = 1.22; let m = 0.21; let l = 0.34; let c = 1.46;
+  let P = 1.0; let a = 1.22; let m = 0.21; let l = 0.34; let c = 1.42;
   let l0 = (P - m) * l / a; let S0 = m + l0; let S1 = m + a * l0; let C2 = a * P / (P - S1);
   let w0 = 1.0 - smoothstep(vec3f(0.0), vec3f(m), x); let w2 = step(vec3f(S0), x); let w1 = 1.0 - w0 - w2;
   let toe = m * pow(max(x, vec3f(0.0)) / m, vec3f(c)); let line = m + a * (x - m); let shoulder = P - (P - S1) * exp(-C2 * (x - S0) / P);

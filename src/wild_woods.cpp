@@ -189,7 +189,7 @@ void Wild::Impl::initWoods() {
     for (int id = 0; id < WildView::Count; ++id) {
         auto& w = viewWoods[id];
         w.caps = id == WildView::Main       ? glm::uvec4(768, 6144, 9000, 700000)
-                 : id == WildView::Near     ? glm::uvec4(4, 3000, 1500, 60000)
+                 : id == WildView::Near     ? glm::uvec4(4, 1500, 3000, 60000)
                  : id == WildView::District ? glm::uvec4(4, 64, 4000, 200000)
                  : id >= WildView::Mirror0   ? glm::uvec4(4, 600, 768, 260000)
                                             : glm::uvec4(4, 64, 400, 260000);
@@ -433,8 +433,8 @@ void Wild::Impl::strew(CommandEncoder& enc, double ppr, bool split) {
     // spacing, reach, first kind, kinds | rule, smallest, largest (for grass: where it is up), share kept far away
     d.layers[0] = {{.30f, split ? 38.f : 54.f, 0.f, 0.f}, {0.f, 1.f, 1.f, .75f}};
     d.layers[1] = {{.48f, 132.f, 0.f, 0.f}, {1.f, 20.f, 31.f, .55f}};
-    d.layers[2] = {{.62f, 112.f, float(herbId("daisy")), 5.f}, {2.f, .6f, 1.35f, .32f}};
-    d.layers[3] = {{1.05f, 150.f, float(herbId("nettle")), 5.f}, {3.f, .6f, 1.6f, .30f}};
+    d.layers[2] = {{.62f, 112.f, float(herbId("daisy")), 6.f}, {2.f, .6f, 1.35f, .32f}};
+    d.layers[3] = {{.40f, 64.f, float(herbId("nettle")), 7.f}, {3.f, .85f, 2.1f, .30f}};
     d.layers[4] = {{1.25f, 165.f, float(herbId("fern1")), 2.f}, {4.f, .7f, 1.8f, .4f}};
     d.layers[5] = {{.80f, 105.f, float(herbId("moss7")), 4.f}, {5.f, .32f, 1.9f, .30f}};
     d.layers[6] = {{1.20f, 330.f, 0.f, 0.f}, {1.f, 88.f, 126.f, .45f}};

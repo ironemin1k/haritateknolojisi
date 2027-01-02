@@ -283,7 +283,11 @@ fn shedding(k:Known) -> f32 {
 }
 /** Where on its spray a corner of a leaf layer lies, and how many sprays go to the layer. Photographed ones (tools/karta/lisce.py) have large pictures for close by and small ones for afar. */
 const PHOTOS=vec2u(5u,16u);
+/** Layers of tools/karta/stabla.py: small sprigs in squares of an eighth in the upper half, bunches of them in squares of a sixteenth below. */
+const REAL=0x389fe0u;
+fn real(layer:u32) -> bool {return layer<32u&&((REAL>>layer)&1u)!=0u;}
 fn sprayAt(uv:vec2f,layer:u32) -> vec4f {
+  if(real(layer)){let n=select(16.,8.,uv.y<.5); return vec4f(fract(uv*n),n,n);}
   if(layer<PHOTOS.x||layer>PHOTOS.y){return vec4f(fract(uv*4.),4.,4.);}
   if(uv.y<.6875){return vec4f(fract(uv*vec2f(2.,2.909091)),2.,2.909091);}
   if(uv.y<.84375){return vec4f(fract(uv.x*2.),(uv.y-.6875)*6.4,2.,6.4);}
@@ -362,6 +366,27 @@ fn foliage(colour:vec3f,n:vec3f,wp:vec3f,ao:f32,soft:f32,sky:f32) -> vec3f {
   c+=albedo*localLight(wp,n);
   return c;
 }
+/** A single leaf in the sun. It has two sides: the one that the sun strikes throws the light back, with a sheen of wax on it, the other one glows with what comes through,
+    about as much, and yellower. leaf: the way its blade faces, turned to the eye. crown: the way the crown as a whole faces there, which is what the sky sees. */
+fn blade(own:vec3f,leaf:vec3f,crown:vec3f,wp:vec3f,ao:f32,soft:f32,sky:f32,gloss:f32) -> vec3f {
+  // A photograph of a leaf on paper is brighter than the leaf on its tree: its neighbours take what it throws back.
+  let colour=mix(vec3f(dot(own,vec3f(.3,.59,.11))),own,.88)*.74;
+  let V=normalize(frame.eye.xyz-wp); let L=solar.sun.xyz; let wet=floor(sky)/255.;
+  let sun=leafSun(wp+L*soft,crown,fract(sky))*mix(.46,1.,smoothstep(.16,.62,ao));
+  let ndl=dot(leaf,L);
+  // The same light falls on both sides, so leaves of one bough lie beside each other bright, dull and glowing.
+  let front=max(ndl,0.)*.90+.10*max(dot(crown,L)*.5+.5,0.); let back=max(-ndl,0.);
+  let grey=dot(colour,vec3f(.3,.59,.11)); let through=mix(vec3f(grey),colour,1.02)*vec3f(1.12,1.06,.50);
+  let ahead=.62+.62*pow(clamp(dot(V,-L),0.,1.),4.);
+  let H=normalize(L+V); let rough=mix(.20,.09,wet); let wax=sunFacet(leaf,V,H,rough,vec3f(.038+.02*wet))*gloss;
+  var c=solar.suncol.xyz*sun*(colour*front+through*back*ahead+wax*step(0.,ndl));
+  c+=colour*skyLight(normalize(mix(leaf,crown,.62)),ao)*1.22*(1.+1.17*solar.phase.x);
+  // The sky lies on the upper side of a smooth leaf as well.
+  c+=solar.skyamb.xyz*gloss*(.012+.055*pow(1.-clamp(dot(leaf,V),0.,1.),5.))*clamp(reflect(-V,leaf).y*.6+.5,0.,1.)*ao*ao;
+  // Deep in a crown light goes from leaf to leaf and turns green on the way.
+  c+=colour*vec3f(.74,.96,.46)*(solar.skyamb.xyz*.17+solar.suncol.xyz*fract(sky)*.046)*(.35+.65*ao);
+  return c+colour*localLight(wp,crown);
+}
 /** Snow lies on the upper side of a bough: white from above, dark from below. */
 fn laden(wp:vec3f,top:f32,k:f32) -> f32 {
   let w=whiteAt(wp.y);
@@ -387,6 +412,11 @@ struct BarkSkin { colour:vec3f, normal:vec3f };
 fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:f32) -> BarkSkin {
   let near=1.-smoothstep(17.,48.,range);
   if(near<=0.){return BarkSkin(base,n);}
+  if(layer>=6u){
+    // The bark of a scanned tree has everything but the moss at its foot and the years between one tree and the next.
+    let q=textureSampleBias(noiseMap,smp,rest.xz*.9+rest.y*vec2f(.37,-.29)+root.xz*.1437,frame.grain.x).xyz; let green=(1.-smoothstep(.05,.9,rest.y+.9*(q.x-.5)))*smoothstep(.42,.62,q.y+.25*n.y);
+    return BarkSkin(mix(base*(.82+.36*q.z),vec3f(.055,.066,.022)*(.5+1.1*q.x),green*.72*near*step(scar.x,.001)),n);
+  }
   let seed=fract(root.xz*.1437+root.zx*.067);
   let a=vec2f(rest.x+.72*rest.z,rest.y);
   let b=vec2f(rest.z-.64*rest.x,rest.y);
@@ -487,16 +517,20 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
     }
     // Near by it goes at one angle: half of its samples gone would draw lines across every leaf.
     let thin=smoothstep(.16,.46,edge); let close=1.-smoothstep(18.,40.,distance(v.wp,frame.eye.xyz));
-    let a=sharpen(c.a-.40*g)*mix(thin,smoothstep(.30,.36,thin),close)*left;
+    // A sprig is small enough to be seen from its edge like any leaf; only bunches have to hide that they are flat.
+    let own=real(layer); let fine=own&&v.uv.y<.5;
+    let a=sharpen(c.a-.40*g*select(1.,.35,own))*select(mix(thin,smoothstep(.30,.36,thin),close),select(smoothstep(.10,.34,edge),1.,fine),own)*left;
     let mask=coverage(a,v.pos.xy)&share;
     if(a<.1 || mask==0u){discard;}
     let m=unpackNormal(textureSampleBias(leafNormal,smp,v.uv,layer,frame.grain.x).xy);
+    let crown=n;
+    let face=normalize(cross(tx,-ty)); var bladeN=normalize(tx*m.x-ty*m.y+face*max(m.z,.15)); bladeN*=select(1.,-1.,dot(bladeN,toEye)<0.);
     n=normalize(n+(tx*m.x-ty*m.y)*.75);
     // Keep single leaves apart once they are smaller than a pixel.
     let mean=textureSampleLevel(leafMap,smp,v.uv,layer,5.).rgb;
     // Grain alone makes a carpet of a crown. Boughs are lighter and darker by the armful, old leaves and young.
     let armful=textureSampleLevel(noiseMap,smp,(v.rest.xz+v.rest.y*vec2f(.43,-.31))/5.3+v.root.xz*.071,2.).xy;
-    var albedo=leafYear(max(mix(mean,c.rgb,select(1.45,1.02,layer==1u||(layer>=PHOTOS.x&&layer<=PHOTOS.y))),c.rgb*.35)*clamp(1.-.55*g,.45,1.5)*(.62+.76*smoothstep(.30,.70,armful.x)),v.tint.xyz*mix(vec3f(.90,1.,1.06),vec3f(1.12,1.02,.80),smoothstep(.35,.65,armful.y)),v.year);
+    var albedo=leafYear(max(mix(mean,c.rgb,select(1.45,1.02,own||layer==1u||(layer>=PHOTOS.x&&layer<=PHOTOS.y))),c.rgb*.35)*clamp(1.-.55*g,.45,1.5)*(.62+.76*smoothstep(.30,.70,armful.x)),v.tint.xyz*mix(vec3f(.90,1.,1.06),vec3f(1.12,1.02,.80),smoothstep(.35,.65,armful.y)),v.year);
     if(v.year.w<-.5){
       albedo=seasonal(albedo,v.wp.y);
       // A petal throws back two thirds of the light at most, and a yellow one hardly any blue: otherwise the whole flower burns out to white.
@@ -509,6 +543,11 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
       let sNoise=textureSampleGrad(noiseMap,smp,q*.31,ux*1.85,uy*1.85).y;
       snow=laden(v.wp,mix(.10,mix(-.24,.62,above),level)+.10*n.y,sNoise)*(1.-(1.-shaken)*smoothstep(.12,.72,sNoise+.35));
       albedo=mix(albedo,vec3f(.8,.84,.9),snow);
+    }
+    if(own&&v.year.w<1.5){
+      // Farther away a pixel holds many leaves, and what is left of their facing is that of the crown.
+      let many=smoothstep(.006,.045,length(fwidth(v.wp))); let leafN=normalize(mix(bladeN,crown,mix(.18,.80,many)*(1.-snow)+snow));
+      return Lit(finish(blade(albedo,leafN,crown,v.wp,v.ao,select(.22,.10,fine),v.root.w,(1.-snow)*mix(1.,.35,many)*select(1.,.30,layer==11u||layer==12u||layer==19u)),v.wp),mask);
     }
     return Lit(finish(foliage(albedo,n,v.wp,v.ao,.22,v.root.w),v.wp),mask);
   }
@@ -573,7 +612,7 @@ fn barkSkin(rest:vec3f,root:vec3f,scar:vec4f,layer:u32,base:vec3f,n:vec3f,range:
       snow=laden(v.wp,-.22+.95*max(n.y,0.)+.26*dot(N,vec3f(-.86,0.,-.51)),q.y)*.9*shaken;
     }
     let tide=(1.-smoothstep(.04,.65,v.wp.y-v.root.y+.09*(m.x+m.y)));
-    let barkGain=mix(1.12,1.54,smoothstep(.07,1.74,v.rest.y))*(1.-.34*tide);
+    let barkGain=select(mix(1.12,1.54,smoothstep(.07,1.74,v.rest.y)),1.10,layer>=70u)*(1.-.34*tide);
     c=mix(c,dot(c,vec3f(.23,.62,.15))*vec3f(.87,.78,.59),tide*.36);
     c=mix(c*barkGain*mix(vec3f(1.),v.tint.xyz,.24),vec3f(.8,.84,.9),snow);
     wet*=1.-snow;

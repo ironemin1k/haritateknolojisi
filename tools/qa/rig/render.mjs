@@ -211,15 +211,15 @@ for (const [name, reach, tall] of [['trees', 1e9, 34], ['shrubs', 1500, 6], ['ro
 const plantBuffer = buffer(total * 16, S); for (const s of stands) { q.writeBuffer(plantBuffer, s.base * 16, s.data); s.data = null }
 const kindBuffer = buffer(kinds.length * 64, S, new Float32Array(kinds.flat())), poses = buffer(4096, S), K = kinds.length, maps8 = ['leaf', 'leafNormal', 'bark', 'barkNormal', 'crown', 'crownNormal', 'rock', 'rockNormal'].map(n => tex[n])
 const wood = {}
-for (const [id, caps] of [['main', wildWoods.match(/Main\s*\? glm::uvec4\((.*?)\)/)[1].split(',').map(Number)], ['near', [4, 3000, 1500, 60000]], ['district', [4, 64, 4000, 200000]]]) {
-  const w = wood[id] = { caps, jobs: buffer(40000 * 16, S), calls: buffer((3 * K + 1) * 20, S | BU.INDIRECT), shown: buffer((K * (caps[0] + caps[1] + caps[2]) + caps[3]) * 8, S), info: buffer(240, BU.UNIFORM) }
+for (const [id, caps] of [['main', wildWoods.match(/Main\s*\? glm::uvec4\((.*?)\)/)[1].split(',').map(Number)], ['near', [4, 1500, 3000, 60000]], ['district', [4, 64, 4000, 200000]]]) {
+  const w = wood[id] = { caps, jobs: buffer(40000 * 16, S), calls: buffer((3 * K + 1) * 20, S | BU.INDIRECT | BU.COPY_SRC), shown: buffer((K * (caps[0] + caps[1] + caps[2]) + caps[3]) * 8, S), info: buffer(240, BU.UNIFORM) }
   w.cull = bind(cullLayout, [plantBuffer, kindBuffer, w.jobs, w.calls, w.shown, poses, w.info]); w.draw = bind(drawLayout, [plantBuffer, kindBuffer, w.shown, poses, ...maps8])
 }
 // ---- what is strewn round the eye, with the numbers of Wild::Impl::strew
 const number = n => Number(wildWoods.match(new RegExp(n + ' = (\\d+)'))?.[1] ?? file('src/wild_parts.h').match(new RegExp(n + ' = (\\d+)'))[1])
 const nearBlades = number('nearBlades'), farBlades = number('farBlades'), strewCap = number('strewCap'), strewTotal = number('strewTotal'), HK = herbs.length
 const layers = [...wildWoods.matchAll(/d\.layers\[(\d+)\] = \{\{(.*?)\}, \{(.*?)\}\};/g)].map(m => [m[2], m[3]].map(s => s.replace(/float\(herbId\("(\w+)"\)\)/g, (_, n) => { const i = herbNames.indexOf(n); if (i < 0) throw Error('no herb ' + n); return i }).replace(/split \? [\d.]+f : /, '').split(',').map(v => parseFloat(v))))
-const herbKinds = buffer(HK * 64, S, new Float32Array(herbs.flat())), strewPlants = buffer(strewTotal * 16, S), strewCalls = buffer(3 * HK * 20 + 52, S | BU.INDIRECT), strewShown = buffer(3 * HK * strewCap * 8, S)
+const herbKinds = buffer(HK * 64, S, new Float32Array(herbs.flat())), strewPlants = buffer(strewTotal * 16, S), strewCalls = buffer(3 * HK * 20 + 52, S | BU.INDIRECT | BU.COPY_SRC), strewShown = buffer(3 * HK * strewCap * 8, S)
 const blades = buffer((nearBlades + farBlades + strewCap * 2) * 16, S), strewInfo = buffer(32 + 48 * strewSize, BU.UNIFORM), tally = buffer(16, S | BU.COPY_SRC)
 const bi = new Uint16Array(270), one = [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]; bi.forEach((_, i) => bi[i] = 7 * Math.floor(i / 15) + one[i % 15])
 const bladeIndex = buffer(540, BU.INDEX, bi), strewGroup = bind(strewLayout, [strewPlants, herbKinds, strewCalls, strewShown, blades, strewInfo, tally]), bladeGroup = bind(bladeLayout, [blades]), herbGroup = bind(drawLayout, [strewPlants, herbKinds, strewShown, poses, ...maps8])
@@ -360,6 +360,12 @@ for (const name of wanted) {
   pass.setPipeline(P.grassNear.it); pass.setBindGroup(1, bladeGroup); pass.setIndexBuffer(bladeIndex, 'uint16'); pass.drawIndexedIndirect(strewCalls, 3 * HK * 20); pass.setPipeline(P.grassFar.it); pass.drawIndirect(strewCalls, 3 * HK * 20 + 20); pass.setPipeline(P.grit.it); pass.drawIndirect(strewCalls, 3 * HK * 20 + 36)
   pass.setPipeline(P.sky.it); pass.setBindGroup(1, lensGroup); pass.draw(3); pass.end(); await lap('picture')
   const back = device.createBuffer({ size: 16, usage: BU.COPY_DST | BU.MAP_READ }); enc.copyBufferToBuffer(tally, 0, back, 0, 16); q.submit([enc.finish()])
+  if (TIMED) {   // what a card would have to draw, in millions of triangles: plants near, in the middle, far, pictures; then both shadow maps; then what is strewn round the eye
+    const count = async (b, n) => { const r = device.createBuffer({ size: n * 20, usage: BU.COPY_DST | BU.MAP_READ }), e = device.createCommandEncoder(); e.copyBufferToBuffer(b, 0, r, 0, n * 20); q.submit([e.finish()]); await r.mapAsync(GPUMapMode.READ); const v = new Uint32Array(r.getMappedRange().slice(0)); r.destroy(); return v }
+    const sum = (v, n) => [0, 1, 2].map(l => { let t = 0; for (let k = 0; k < n; k++) t += v[(l * n + k) * 5] * v[(l * n + k) * 5 + 1] / 3; return +(t / 1e6).toFixed(2) }), m = await count(wood.main.calls, 3 * K + 1), top = [0, 1, 2].map(l => { let t = 0; for (let k = 0; k < K; k++) t += m[(l * K + k) * 5 + 1]; return t })
+    say('  triangles', 'main', ...sum(m, K), 'plants', ...top, 'pictures', m[3 * K * 5 + 1], 'near shadow', ...sum(await count(wood.near.calls, 3 * K + 1), K), 'wide shadow', ...sum(await count(wood.district.calls, 3 * K + 1), K), 'strewn', ...sum(await count(strewCalls, 3 * HK), HK))
+    const h = await count(strewCalls, 3 * HK); say('  strewn', herbNames.map((n, k) => n + ' ' + [0, 1, 2].map(l => h[(l * HK + k) * 5 + 1]).join('/')).join(', '))
+  }
   const look = { lens: [th * as, th], exposure, fill, cam: eye, fwd: f, right, up, cmat: wide }
   if (RAW) {
     mkdirSync(RAW, { recursive: true }); const keep = async (texture, w, h, unit, to) => { const row = w * unit, b = device.createBuffer({ size: row * h, usage: BU.COPY_DST | BU.MAP_READ }), e = device.createCommandEncoder(); e.copyTextureToBuffer({ texture }, { buffer: b, bytesPerRow: row }, [w, h]); q.submit([e.finish()]); await b.mapAsync(GPUMapMode.READ); writeFileSync(join(RAW, name + to), Buffer.from(b.getMappedRange())); b.destroy() }

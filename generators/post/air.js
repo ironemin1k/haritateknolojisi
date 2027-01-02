@@ -31,7 +31,8 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
     let dt = t - prev;
     prev = t;
     let q = cam + rd * t;
-    let thick = exp(-max(q.y, 0.0) / 150.0) + 0.16;
+    // The haze lies in the lowest hundred metres of wherever one stands: a wood at a thousand metres has its beams as well as the shore.
+    let thick = exp(-max(q.y - max(cam.y - 12.0, 0.0), 0.0) / 90.0) + 0.16;
     var lit = 1.0;
     let east = q.x >= ${SPLIT.toFixed(1)};
     var sc = smat * vec4f(q, 1.0);
@@ -46,7 +47,7 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
   }
   let g = 0.55;
   let ph = (1.0 - g * g) / (12.5663706 * pow(1.0 + g * g - 2.0 * g * mu, 1.5)) * 0.6 + 0.03;
-  var light = SUNCOL * vec3f(1.0, 0.94, 0.86) * glow * ph * 0.0003;
+  var light = SUNCOL * vec3f(1.0, 0.94, 0.86) * glow * ph * 0.00038;
   // Closest approach of the view ray to the lighthouse beam. Clamp to the
   // scene depth so the light cannot cross the roofs, car or breakwater.
   let rel = cam-FARO;

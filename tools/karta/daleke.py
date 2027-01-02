@@ -11,7 +11,7 @@ import texture2ddecoder as T2
 from numba import njit
 from bc import colour_chain, halve, linear, mask_chain
 from lisce import SPECIES, VERTEX, unit
-from store import Pack
+from stabla import LAYERS
 
 VIEWS, SS, START = 8, 3, time.time()
 def say(*a): print(f'{time.time() - START:6.1f}', *a, flush=True)
@@ -53,16 +53,19 @@ def bake(folder, name):
             S = np.stack([(g @ right * .5 + .5) * W, (.5 - g @ up * .5) * W, -(g @ d)], -1).astype(np.float32); zb = np.full((W, W), 1e9, np.float32); C, N = np.zeros((W, W, 3), np.float32), np.zeros((W, W, 3), np.float32)
             for m, pic, cut in parts: paint(S[m], uv[m], E[m], pic, cut, zb, C, N)
             k = (zb < 1e8).astype(np.float32); down = lambda v: v.reshape(PX, SS, PX, SS, -1).mean((1, 3)); s = np.s_[y * PX:(y + 1) * PX, x * PX:(x + 1) * PX]; A[s] = down(C * k[..., None]); B[s] = down(np.dstack([N * .5 + .5, np.where(k > 0, zb, 0) * .5 + .5]) * k[..., None]); al[s] = down(k)
-    al = al[..., 0]; rgb = A / np.maximum(al, 1e-3)[..., None]; nb_ = B / np.maximum(al, 1e-3)[..., None]; old = picture('crown', M['image'], 0); was = old[..., 3] > .5; mean = old[was][:, :3].mean(0); gain = mean / (A.sum((0, 1)) / al.sum()); rgb = rgb * gain
+    al = al[..., 0]; rgb = A / np.maximum(al, 1e-3)[..., None]; nb_ = B / np.maximum(al, 1e-3)[..., None]; old = picture('crown', M['image'], 0); was = old[..., 3] > .5; mean = old[was][:, :3].mean(0); gain = mean / (A.sum((0, 1)) / al.sum()) if name not in GROWN else np.full(3, .70); rgb = rgb * gain
     w = (al > .03).astype(np.float32); have = w > 0; C = np.dstack([rgb, nb_]) * w[..., None]
     for rr in (3, 7, 15, 31): bw = cv2.blur(w, (rr, rr)); bc_ = np.dstack([cv2.blur(C[..., k] * w, (rr, rr)) for k in range(7)]); f = ~have & (bw > .003); C[f] = (bc_ / np.maximum(bw, 1e-5)[..., None])[f]; have |= f; w = have.astype(np.float32)
-    C[~have] = np.r_[mean, .5, .8, .5, .5]; on = was & (al > .5); far = np.frombuffer(T2.decode_bc7(get(db['textures']['crownNormal']['levels'][M['image']][0]).tobytes(), PX * 4, PX * 4), np.uint8).reshape(PX * 4, PX * 4, 4)[..., [2, 1, 0, 3]] / 255.; small = halve(C[..., 3:].astype(np.float32)); k = on[::2, ::2]
+    C[~have] = np.r_[mean if name not in GROWN else A.sum((0, 1)) / al.sum(), .5, .8, .5, .5]; on = was & (al > .5); far = np.frombuffer(T2.decode_bc7(get(db['textures']['crownNormal']['levels'][M['image']][0]).tobytes(), PX * 4, PX * 4), np.uint8).reshape(PX * 4, PX * 4, 4)[..., [2, 1, 0, 3]] / 255.; small = halve(C[..., 3:].astype(np.float32)); k = on[::2, ::2]
     note = f'{name:12} gain {gain.round(2)} covers {al.mean():.3f} was {(old[..., 3]).mean():.3f} same place {on.sum() / max(1, (was | (al > .5)).sum()):.2f} depth {np.corrcoef(small[..., 3][k], far[..., 3][k])[0, 1]:.2f} normal {np.mean([(np.corrcoef(small[..., e][k], far[..., e][k])[0, 1]) for e in range(3)]):.2f}'
     return M['image'], colour_chain(C[..., :3].astype(np.float32), al.astype(np.float32), coverage=.45, levels=db['textures']['crown']['mips']), mask_chain(small, levels=db['textures']['crownNormal']['mips']), note
 
 
+GROWN = {n for q in LAYERS.values() for n in q['trees']}          # trees of the scans: their pictures keep their own colour. .70: as the shader of the far trees brightens what it reads
+
+
 def main(folder, only=None):
-    folder = Path(folder); db = json.loads((folder / 'plants.json').read_bytes()); worn = {m for q in SPECIES.values() for m in q['models']}; names = [m['name'] for m in db['models'] if m['name'] in worn and (not only or m['name'] in only.split(','))]; made = {}
+    folder = Path(folder); db = json.loads((folder / 'plants.json').read_bytes()); worn = {m for q in SPECIES.values() for m in q['models']} | GROWN; names = [m['name'] for m in db['models'] if m['name'] in worn and (not only or m['name'] in only.split(','))]; made = {}
     with ProcessPoolExecutor(min(6, max(1, (os.cpu_count() or 2) - 1))) as crew:
         for i, a, b, note in crew.map(bake, [str(folder)] * len(names), names): made[i] = (a, b); say(note)
     raw = np.memmap(folder / 'plants.bin', np.uint8, 'r+')                                        # the same sizes in the same places

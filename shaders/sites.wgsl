@@ -293,7 +293,9 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
       c=mix(c,vec3f(.27,.255,.185)*(.6+.8*lum*4.),smoothstep(.50,.78,grime.y+.12*h.y-.05)*.46);
     }
   }else if(v.layer==8u){
-    let polyFilm=v.c.b>.90 && v.c.g>.88 && v.c.b>v.c.r+.035;
+    // The film of the greenhouses is bluer than the crash barrier, which for a long time shone beside every road as if it were made of it.
+    let polyFilm=v.c.b>.90 && v.c.g>.88 && v.c.b>v.c.r+.055;
+    let zinc=!polyFilm&&all(abs(v.c-vec3f(.92,.94,.96))<vec3f(.012));
     if(polyFilm){
       // UV-stabilised agricultural polyethylene / polycarbonate greenhouse sheeting:
       // taut hoop-ribbed tension ripples, translucent interior green tint & sky sheen.
@@ -308,6 +310,14 @@ struct SitePixel { @location(0) colour:vec4f, @builtin(sample_mask) mask:u32 };
       rough=.21+.08*grime.y;
     }else{
       c=v.c*.62*(.8+.4*grime.x); rough=.5;
+    }
+    if(zinc){
+      // Hot-dip galvanised steel after twenty winters: two rolled waves, dull grey, run-off streaks, road dirt along the lower edge, brown at the joints.
+      let h=clamp(v.uv.y/.31,0.,1.); let wave=cos(h*12.566)*(1.-smoothstep(.02,.12,fwidth(v.uv.y)));
+      let run=textureSampleBias(noiseMap,smp,vec2f(v.uv.x*.53,v.uv.y*.10+.3),frame.grain.x).xyz; let fleck=textureSampleBias(noiseMap,smp,v.uv*vec2f(1.9,2.3),frame.grain.x).xyz;
+      let joint=abs(fract(v.uv.x/4.)-.5)*4.; let rust=smoothstep(.16,.02,joint)*smoothstep(.42,.62,run.y+.3*(fleck.x-.5));
+      c=vec3f(.195,.203,.208)*(.62+.66*run.x)*(.80+.40*fleck.y)*(1.-.30*abs(wave)); c=mix(c,vec3f(.20,.175,.14),.55*smoothstep(.55,.0,h+.5*(run.z-.5))); c=mix(c,vec3f(.17,.085,.04),.6*rust);
+      n=normalize(N+vec3f(0.,wave*.75,0.)); rough=.52+.2*run.z; metal=.30;
     }
   }else{
     c=vec3f(.018,.022,.026); rough=.06;

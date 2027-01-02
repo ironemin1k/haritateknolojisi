@@ -6,21 +6,25 @@ Altı sabit kare (`tools/qa/rig/scenes.json` içindeki yol, koru, sahil, yamac, 
 |---|---|---|---|---|
 | 1 | **Yamaçların biçimi** | Hendek ve uçurumlar, gerçek kayadan taranmış parçaların bir eğri boyunca üst üste bindirilmesiyle kuruluyor | Yol kenarı, iki metrelik yükseklik ağının yuvarlak tümseğiydi. Kaya yalnızca üstüne boyanmıştı | Yolların iki yanı ölçülüyor, dik yerlere taranmış uçurum parçaları gömülüyor: 56 bin parça, altı model ([usjek.py](../tools/karta/usjek.py), [litice.py](../tools/karta/litice.py)) |
 | 2 | **Zemin malzemesi** | Taranmış yüzeyler, yüksekliğe göre birbirine karışıyor | Kireçtaşı neredeyse beyazdı. Kaya, toprak ve ot sınırları gürültü desenine benziyordu | Kaya artık iki gerçek karst yamacının kendi çizgisi boyunca çıkıyor ve gerçekten kabarıyor ([tlo.py](../tools/karta/tlo.py), `bonesAt`) |
-| 3 | **Bitkiler** | Taranmış yapraklar, yoğun, çok katlı, içi karanlık taçlar | Yapraklar hesapla çizilmiş düz renk şekillerdi. Taçlarda derinlik yoktu, yakın çalılar kara lekeydi, çim seyrek çubuklardı | Her yaprak ve iğne gerçek bir fotoğraftan kesildi, damarı ve lekesiyle dallara yeniden dizildi ([lisce.py](../tools/karta/lisce.py)). Uzak ağaçların resimleri aynı yapraklarla yeniden çekildi ([daleke.py](../tools/karta/daleke.py)). Her yaprak demetinin kendi ağacından aldığı gölge hesaplandı ([krosnje.py](../tools/karta/krosnje.py)), çalı ağları uzun süre korunuyor, yol kenarına üçüncü bir çim katı geldi |
-| 4 | **Işık** | Lumen ile yansıyan ışık | Gölge düz griydi, yerden ve kayadan dönen ışık yoktu, film eğrisi siyahları kaldırıyordu | Her yüzey, durduğu zeminin güneşte yansıttığı rengi alıyor (`settle`, `skyLight`), temas gölgesi 130 metreye kadar uzandı, yeni film eğrisi |
+| 3 | **Bitkiler** | Taranmış ağaçlar, yoğun, çok katlı, içi karanlık taçlar | Ağaçlar kuralla üretilmiş gövdelere takılı düz kartlardı, yapraklar hesapla çizilmiş şekillerdi, çim seyrek çubuklardı | Ağaç ve çalıların gövdesi, dalları ve yapraklarının yeri artık gerçek ağaç taramalarından geliyor ([stabla.py](../tools/karta/stabla.py)). Yapraklar gerçek fotoğraf ([lisce.py](../tools/karta/lisce.py)). Yakında tek tek dal, biraz ötede öbek, uzakta altmış dört yönden çekilmiş resim ([daleke.py](../tools/karta/daleke.py)). Başaklı otlar, ısırgan, eğrelti ve kır çiçekleri de taranmış model ([trave.py](../tools/karta/trave.py)) |
+| 4 | **Işık** | Lumen ile yansıyan ışık | Gölge düz griydi, yerden ve kayadan dönen ışık yoktu, yaprağın arkasından güneş geçmiyordu | Her yüzey, durduğu zeminin güneşte yansıttığı rengi alıyor (`settle`, `skyLight`). Gölgedeki yer, ekranda çevresinde gördüğü güneşli yüzeylerden ışık topluyor (`contactVisibility`). Yaprak iki yüzlü aydınlanıyor: önden mat, arkadan saydam (`blade`). Dağ yolunda ve ormanda da havada güneş huzmesi var (`airMarch`) |
 | 5 | **Asfalt** | (örnekte yol yok) | Hesaplanmış düz gri, baştan sona aynı | Taranmış eski asfaltın taneleri ve kabartısı, her seksen metrede başka yaş, ana yolda kendi başına yenilenen şeritler, lastik izi, yağ şeridi, ek yeri, zift dolgusu, yama (`laid`, `poured`, `asphalt`) |
 | 6 | **Uzaklık ve gökyüzü** | Sis kartları ve katman katman uzaklık | Uzak dağlar yakın tepeler kadar koyuydu, uzaklaştıkça solmak yerine maviye boyanıyordu. Bulutlar günün her saatinde aynı akşam güneşinden aydınlanıyordu | Ovaya ve kıyıya çöken, sırtlara doğru incelen yaz pusu (`airDepth`), yukarıda koyu ufukta ak gökyüzü (`atmos`), o saatin güneşinden ışık alan bulutlar (`cloudLit`) |
 | 7 | **Çayırın uzağı** | Otlar uzakta da öbek öbek | Yirmi metre ötede tek renk, kaya ile otun sınırı ağın üçgenlerini gösteriyordu | Saman, taze ot ve yüksek öbekler birbirine karışıyor, aynı hesabı hem zemin hem otlar kullanıyor (`sod`). Öbeklerin boyu ve sıklığı yere göre değişiyor. Kaya ile ot arasındaki sınır pürüzlü |
+| 8 | **Resmin bütünü** | Yumuşak, film gibi bir kare | Her yaprak ve çakıl keskinleştirilmişti, siyahlar dipsizdi, yeşiller parlıyordu. Resim "HDR" bir telefon fotoğrafına benziyordu | Keskinleştirme üçte birine indi, gölgelerin dibi açıldı, yeşiller zeytine kaydı. Parlaklık, koyuluk ve yeşilin tonu, hedef karelerle yan yana ölçülerek ayarlandı |
+| 9 | **Korkuluklar** | (örnekte yol yok) | Ana yolun korkulukları, renk eşiği tuttuğu için sera naylonu gibi bembeyaz parlıyordu | Dalgalı, mat, akıntı izli galvaniz |
 
 Resim aracının kendi eksikleri oyunun suçu değildir: araçta deniz yüzeyi, arabalar ve insanlar yoktur. İlk turun resimlerinde gökyüzü de aracın kendi yapıştırmasıydı ve oyundakinden yavandı. Araç artık oyunun bulut kubbesini kendi kaynağından üretip kullanıyor ([dome.mjs](../tools/qa/rig/dome.mjs)). Bu yüzden eski ve yeni kareler yalnızca aynı araçla çizildiğinde karşılaştırılabilir.
 
 ## Hâlâ zayıf olanlar
 
-- **Yaprakların türü her ağaçta tutmuyor.** Fotoğraflar gerçek ama Poly Haven'da Akdeniz ağaçlarının çoğu yok, en yakın benzeri kullanıldı. Tüylü meşenin lobları başka bir yaprağa kesildi. Katırtırnağı ve kır çiçekleri hâlâ çizim.
-- **Dallar düz kart.** Yapraklar tek tek model değil, dal resimleri. Bir kola yaklaşıldığında düzlükleri belli oluyor.
+- **Türler birebir değil.** Poly Haven'da Akdeniz ağaçlarının çoğu yok. Kayın ve ceviz jakaranda gövdesiyle, zeytin ve pırnal Güney Afrika ağaçlarının gövdesiyle kuruldu. Yaprakları doğru türe en yakın fotoğraflar. Çok gövdeli kayınlar Hırvatistan'dakinden daha yayvan duruyor.
+- **Aynı ağaç tekrar ediyor.** Tür başına bir ile üç model var, yön, boy ve ton değişiyor. Yan yana duran iki kayına dikkatle bakan fark eder.
+- **Katırtırnağı, servi, ardıç ve zakkum** hâlâ eski kart modeller. Papatya, gelincik ve ada çayının serbest taraması yok: aynı yapıdaki iki kır çiçeğinin taraması, taç yaprakları boyanarak onların yerine geçiyor.
+- **Hayat yok.** Resimlerde araba, insan, hayvan ve rüzgâr görünmüyor. GTA 6 karesini yaşayan bir yer yapan şeylerin yarısı bunlar ve bu dalın konusu değil.
 - **Nanite yok.** Bir kaya parçası 12 bin üçgen. Burnunuzu dayadığınızda Electric Dreams'teki ayrıntıyı vermez.
 - **Işık gerçek zamanlı ışın izleme değil.** Yansıyan ışık, zeminin ortalama renginden geliyor. Duvardan duvara renk geçişi yalnızca ekrandaki kısa mesafede var.
-- **Uzak ağaçlar resim.** 50 pikselin altındaki ağaçlar altmış dört yönden çekilmiş resimlerle çiziliyor ve biraz bulanık.
+- **Uzak ağaçlar resim.** 50 pikselin altındaki ağaçlar altmış dört yönden çekilmiş resimlerle çiziliyor. Resimler büyüdü ama yakından bulanık.
 - **Ağaca çok yaklaşınca** dallar kamera önünde kesiliyor. Artık noktalanmıyorlar, yaprak yaprak kayboluyorlar (`lensLeft`, `inTurn`). Çalıların sapları bir buçuk metreden yakında çizilmiyor, çünkü kaba ağları kıymık gibi duruyordu.
 - **Asfalt yamaları** köşeli. Gerçek yolda da öyledir ama üst üste geldiklerinde hesaplandıkları belli oluyor.
 - **Bulutlar tek bir kubbe.** Işıkları artık doğru ama biçimleri gün boyu aynı.
@@ -37,11 +41,19 @@ Buradan oyun derlenemedi ve kare hızı ölçülemedi. Aşağıdakiler 1440p'de 
 | Çalı ve ağaç ağlarının daha uzun kalması | 0,3 – 0,7 ms |
 | Yansıyan ışık, temas gölgesi, asfalt | 0,2 – 0,4 ms |
 | Asfalt geçmişi, çayır öbekleri, hava ve bulut ışığı | 0,2 – 0,5 ms |
-| Fotoğraf yapraklar | 0 – 0,2 ms, aynı ağ ve aynı boyda doku |
-| **Toplam** | **1,7 – 3,7 ms** |
-| Ekran kartı belleği | yaklaşık 115 MB |
+| Gerçek ağaçlar ve otlar: gölgelerle birlikte karede 2 – 8 milyon üçgen | 1,5 – 4 ms |
+| Gölgelerin çevreden topladığı ışık | 0,1 – 0,3 ms |
+| **Toplam** | **3,3 – 8 ms** |
+| Ekran kartı belleği | yaklaşık 570 MB, çoğu ağaç dokuları |
 
-Ağır gelirse sırayla şunları kısın: `wild_woods.cpp` içindeki `d.layers[10]` menzili (19 m), `cull.wgsl` içindeki `small` çarpanları, `usjek.py` içindeki yamaç aralığı (19 m).
+Üçgen sayıları gerçek: `node tools/qa/rig/render.mjs work/deneme --sure 1 koru` her kare için yazar. En ağır kare koru, en hafifi köy.
+
+Ağır gelirse sırayla şunları kısın:
+
+1. `cull.wgsl` içindeki `small` çarpanları (.42 ve .70). Büyütünce ağaçlar resme daha erken döner, karedeki üçgenlerin yarısı buradadır.
+2. `cull.wgsl` içindeki `(metre-40.)/12.`. Büyütünce en ayrıntılı ağaç yalnızca çok yakında çizilir.
+3. `wild_woods.cpp` içindeki `d.layers[3]` ve `d.layers[10]` menzilleri (64 m ve 19 m).
+4. `stabla.py` içindeki `CROWN`. 2048 yerine 1024 yaklaşık 200 MB geri verir, uzak ağaçlar bulanıklaşır.
 
 ## Kaynak ve lisans
 

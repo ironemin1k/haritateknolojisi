@@ -25,13 +25,16 @@ fn knock(k:u32,d:vec4f,turn_:mat3x3f,r:f32) -> vec3f {
   let f=FACE[v/3u]; let p=array<vec3f,3>(knock(f.x,d,turn_,s.w),knock(f.y,d,turn_,s.w),knock(f.z,d,turn_,s.w));
   var o:G; let q=p[v%3u]; o.wp=s.xyz+q+vec3f(0.,s.w*.38,0.); o.pos=frame.vp*vec4f(o.wp,1.);
   var n=normalize(cross(p[1]-p[0],p[2]-p[0])); if(dot(n,p[0]+p[1]+p[2])<0.){n=-n;}
-  o.n=n; o.tone=d; o.up=q.y/s.w; return o;
+  o.n=normalize(n*.55+normalize(q)*.75); o.tone=d;                 // edges worn round: with flat faces they looked like cut glass
+  o.up=q.y/s.w; return o;
 }
 @fragment fn fsGrit(v:G) -> @location(0) vec4f {
   seen=v.wp-frame.eye.xyz; let N=normalize(v.n); skin=N; lane=noRoad();
   let mean=textureSampleLevel(groundMap,smp,v.wp.xz/2.3,TRACK,7.).rgb*STONE; let fine=textureSampleLevel(noiseMap,smp,v.wp.xz*3.1+v.wp.y*2.3,0.);
   let earth=textureSampleLevel(noiseMap,smp,v.wp.xz/247.,0.).z;
-  var g:Ground; g.c=mix(mean,vec3f(dot(mean,vec3f(.33))),.4)*(.62+.85*v.tone.z)*(.84+.32*fine.x)*mix(vec3f(1.),vec3f(1.06,.90,.74),v.tone.x*earth);
+  // The face of a stone out of the road's own picture, laid on from the side it looks to.
+  let lay=select(select(v.wp.xy,v.wp.zy,abs(N.x)>abs(N.z)),v.wp.xz,abs(N.y)>.6)*.9+v.tone.xy*7.; let face=textureSampleLevel(groundMap,smp,lay,TRACK,clamp(log2(max(length(seen)*.9,1.)),0.,5.)).rgb*STONE;
+  var g:Ground; g.c=mix(mix(mean,face,.62),vec3f(dot(mean,vec3f(.33))),.18)*(.58+.95*v.tone.z*v.tone.z+.26*v.tone.y)*(.80+.40*fine.x)*mix(vec3f(1.10,1.,.86),vec3f(1.12,.90,.70),v.tone.x*earth);
   g.c*=mix(.42,1.,smoothstep(-.75,.35,v.up)); g.n=normalize(N+(fine.xyz-.5)*.28); g.h=1.; g.dull=.5;
   return shadeLand(v.wp,vec3f(0.,1.,0.),g,1.);
 }
