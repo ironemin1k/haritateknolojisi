@@ -18,7 +18,7 @@ Resim aracının kendi eksikleri oyunun suçu değildir: araçta deniz yüzeyi, 
 
 ## Hâlâ zayıf olanlar
 
-Hedef, [#6](https://github.com/ironemin1k/haritateknolojisi/pull/6)'daki altı kare. Ana yol, sahil yolu ve dağ yolu onlara yaklaştı, karst yamaç ve orman kenarı daha geride.
+Hedef, [#6](https://github.com/ironemin1k/haritateknolojisi/pull/6)'daki altı kare. Ana yol, sahil yolu ve karst yamaç onlara çok yaklaştı, dağ yolu biraz, koru ve orman kenarı daha geride.
 
 - **Türler birebir değil.** Poly Haven'da Akdeniz ağaçlarının çoğu yok. Kayın, ceviz ve pırnal jakaranda gövdesiyle, zeytin Güney Afrika ağaçlarının gövdesiyle kuruldu. Yaprakları doğru türe en yakın fotoğraflar. Hedefteki gibi şemsiye taçlı yaşlı karaçam yok, eldeki tek çam taraması genç bir ağaç. Bunu ancak ücretli bir tarama paketi (örneğin Megascans ağaçları) ya da elle modellenmiş ağaçlar kapatır.
 - **Aynı ağaç tekrar ediyor.** Tür başına bir ile üç model var, yön, boy ve ton değişiyor.
